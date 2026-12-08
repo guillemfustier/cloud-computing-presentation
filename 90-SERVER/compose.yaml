@@ -1,0 +1,147 @@
+# GPU server: orchestrator, reverse proxy for the desktops, shared TURN server and the firewall
+# that keeps sessions from connecting out.
+#   cp .env.example .env    # and edit it
+#   docker compose up -d --build
+#
+# Open to users: 443/tcp (desktops), 3478/tcp+udp and 49160-49359/udp (TURN, video),
+# 41000-41007/tcp (Zenoh, one per session slot). Port 8000 (orchestrator API) only to the
+# platform's backend: the orchestrator controls the host's Docker, which is root-equivalent.
+services:
+  orchestrator:
+    build: ./orchestrator
+    image: sim-orchestrator:0.4
+    container_name: sim-orchestrator
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SIM_ROUTES_DIR: /routes
+      SIM_INTERNAL_URL: http://sim-orchestrator:8000
+      SIM_SESSIONS_NETWORK: sim-sessions
+    ports:
+      - "${SIM_API_BIND:-127.0.0.1}:${SIM_API_PORT:-8000}:8000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./environments:/app/environments:ro
+      - orchestrator-data:/app/data
+      - routes:/routes
+    networks: [edge]
+    # Only to read GPU memory and load through NVML (no rendering happens here)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [utility]
+
+  # Single HTTPS entry for every desktop. Routes are files written by the orchestrator.
+  proxy:
+    image: traefik:v3.3
+    container_name: sim-proxy
+    restart: unless-stopped
+    command:
+      - --providers.file.directory=/routes
+      - --providers.file.watch=true
+      - --entrypoints.websecure.address=:443
+      - --log.level=INFO
+      # One line per request (router, status, path): docker logs sim-proxy
+      - --accesslog=true
+      - --accesslog.fields.headers.defaultmode=drop
+    ports:
+      - "${SIM_HTTPS_BIND:-0.0.0.0}:${SIM_HTTPS_PORT:-443}:443"
+    volumes:
+      - routes:/routes:ro
+    networks: [edge, sessions]
+    depends_on: [orchestrator]
+
+  # Shared TURN server for the WebRTC video of all desktops. Credentials are time-limited and
+  # made from SIM_TURN_SECRET (Selkies does it inside each session). It may only relay to the
+  # session containers and to this server, not to the rest of the network.
+  turn:
+    image: coturn/coturn:4.6
+    container_name: sim-turn
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - -n
+      - --log-file=stdout
+      - --listening-port=${SIM_TURN_PORT:-3478}
+      - --use-auth-secret
+      - --static-auth-secret=${SIM_TURN_SECRET:?set SIM_TURN_SECRET in .env}
+      - --realm=sim
+      - --min-port=49160
+      - --max-port=49359
+      - --fingerprint
+      - --no-cli
+      - --no-multicast-peers
+      - --denied-peer-ip=0.0.0.0-255.255.255.255
+      - --allowed-peer-ip=172.30.0.0-172.30.255.255
+      - --allowed-peer-ip=${SIM_PUBLIC_HOST}
+
+  # Sessions may not open connections to the Internet or the LAN (only answer the proxy, Zenoh
+  # and TURN). Firewall rules on the host for the sessions bridge; see egress/egress.sh.
+  egress:
+    build: ./egress
+    image: sim-egress:0.1
+    container_name: sim-egress
+    restart: unless-stopped
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW]
+    environment:
+      SIM_SESSIONS_BRIDGE: sim-sessions0
+      SIM_EGRESS_ALLOW: ${SIM_EGRESS_ALLOW:-}
+
+  # --- Monitoring (optional): docker compose --profile monitoring up -d -----------------------
+  # Prometheus at http://127.0.0.1:9090 (this machine only). Example queries:
+  #   sim_sessions{status="running"}            sim_gpu_memory_free_bytes
+  #   rate(container_cpu_usage_seconds_total{name=~"sim-ses_.*"}[1m])
+  #   container_memory_working_set_bytes{name=~"sim-ses_.*"}
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v2.55.1
+    container_name: sim-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks: [edge]
+
+  # Per-container CPU, RAM and network (read-only view of the host)
+  cadvisor:
+    profiles: [monitoring]
+    image: ghcr.io/google/cadvisor:0.55.1
+    container_name: sim-cadvisor
+    restart: unless-stopped
+    privileged: true
+    devices: [/dev/kmsg]
+    command: [--docker_only=true, --housekeeping_interval=15s]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    networks: [edge]
+
+networks:
+  # Proxy <-> orchestrator (and monitoring)
+  edge:
+    name: sim-edge
+  # Proxy <-> session containers (the orchestrator attaches each session to it)
+  sessions:
+    name: sim-sessions
+    driver_opts:
+      com.docker.network.bridge.name: sim-sessions0   # fixed name for the egress rules
+    ipam:
+      config:
+        - subnet: 172.30.0.0/16
+
+volumes:
+  orchestrator-data:
+  routes:
+  prometheus-data:
