@@ -1,0 +1,773 @@
+openapi: 3.1.0
+info:
+  title: Simulation Server Orchestrator API
+  version: 0.4.0
+  description: |
+    Contract between the web platform (accounts, plans, UI, billing) and the GPU server
+    (sessions, resources, usage). Draft for team discussion; see README.md for the design.
+
+    Only the web platform's backend calls this API. It is never exposed to browsers.
+    All times are UTC, ISO 8601.
+servers:
+  - url: http://127.0.0.1:8000/v1
+    description: Orchestrator on the GPU server (internal network only)
+
+security:
+  - serviceToken: []
+
+tags:
+  - name: environments
+  - name: sessions
+  - name: workspaces
+  - name: usage
+  - name: system
+
+paths:
+  /environments:
+    get:
+      tags: [environments]
+      summary: List the catalogue of environments
+      operationId: listEnvironments
+      responses:
+        '200':
+          description: Catalogue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Environment' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /environments/reload:
+    post:
+      tags: [environments]
+      summary: Read the environment files again
+      description: |
+        After adding or editing a YAML in `environments/` on the server. Running sessions are
+        not affected. If a file is invalid nothing changes and the error says which.
+      operationId: reloadEnvironments
+      responses:
+        '200':
+          description: The new catalogue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Environment' }
+        '400':
+          description: A file is invalid (`invalid_catalogue`); the previous catalogue stays
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /environments/{environmentId}:
+    parameters:
+      - $ref: '#/components/parameters/EnvironmentId'
+    get:
+      tags: [environments]
+      summary: Get one environment
+      operationId: getEnvironment
+      responses:
+        '200':
+          description: Environment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Environment' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /sessions:
+    post:
+      tags: [sessions]
+      summary: Create a session for a user
+      description: |
+        The platform has already checked that the user may launch it (plan, payment).
+        The server still enforces `limits` and its own capacity.
+        Returns 201 if the session is starting, 202 if it was queued
+        (only when `queue_if_full` is true), 409 if the user already has
+        `max_concurrent_sessions` running, 503 if there is no capacity and no queueing.
+      operationId: createSession
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Retrying with the same key returns the same session instead of creating another.
+          schema: { type: string, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSessionRequest' }
+      responses:
+        '201':
+          description: Session accepted and starting
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '202':
+          description: No capacity now; session queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: User already at max_concurrent_sessions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: No capacity and queueing not requested
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    get:
+      tags: [sessions]
+      summary: List sessions
+      operationId: listSessions
+      parameters:
+        - name: user_id
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          description: Comma-separated list of statuses
+          schema: { type: string, example: 'running,starting' }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Sessions, most recent first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Session' }
+                  next_cursor:
+                    type: [string, 'null']
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /sessions/{sessionId}:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [sessions]
+      summary: Get session state and connection info
+      operationId: getSession
+      responses:
+        '200':
+          description: Session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [sessions]
+      summary: Stop a session
+      description: Idempotent. Stopping an already stopped session returns it unchanged.
+      operationId: stopSession
+      parameters:
+        - name: reason
+          in: query
+          schema:
+            type: string
+            enum: [user, admin, quota_exceeded]
+            default: user
+      responses:
+        '202':
+          description: Stop in progress (status `stopping`) or already stopped
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /sessions/{sessionId}/extend:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [sessions]
+      summary: Extend the expiry of a running session
+      description: The platform decides whether the plan allows it; the server only applies it.
+      operationId: extendSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [minutes]
+              properties:
+                minutes:
+                  type: integer
+                  minimum: 1
+                  maximum: 1440
+      responses:
+        '200':
+          description: New expiry applied
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Session is not running
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /sessions/{sessionId}/access-token:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [sessions]
+      summary: Issue a short-lived token to open the desktop in the browser
+      description: |
+        The platform redirects the user's browser to `url` (or opens it in a new tab).
+        The link is valid for 2 minutes and works once: ask for a new one every time the
+        user clicks "open desktop". Opening it sets a cookie on the server for this session
+        and shows the desktop at `https://<server>/`; it stops working when the session stops.
+      operationId: createAccessToken
+      responses:
+        '200':
+          description: Token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccessToken' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Session is not running (`not_running`) or has no desktop (`no_desktop`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /users/{userId}/workspace:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [workspaces]
+      summary: The user's persistent workspace
+      description: |
+        Created the first time the user starts a session with `limits.persistent_workspace`.
+        Its size is measured while a session of the user runs (every 5 minutes and at stop).
+      operationId: getWorkspace
+      responses:
+        '200':
+          description: Workspace
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [workspaces]
+      summary: Delete the user's workspace and all its files
+      description: For example when the user closes their account. Cannot be undone.
+      operationId: deleteWorkspace
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: A session of the user is using it (`workspace_in_use`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /sessions/{sessionId}/usage:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [usage]
+      summary: Usage of one session (so far, or final if stopped)
+      operationId: getSessionUsage
+      responses:
+        '200':
+          description: Usage
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /usage:
+    get:
+      tags: [usage]
+      summary: Aggregated usage of a user over a time range
+      operationId: getUserUsage
+      parameters:
+        - name: user_id
+          in: query
+          required: true
+          schema: { type: string }
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Aggregated usage and per-session breakdown
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user_id, from, to, total, sessions]
+                properties:
+                  user_id: { type: string }
+                  from: { type: string, format: date-time }
+                  to: { type: string, format: date-time }
+                  total: { $ref: '#/components/schemas/Usage' }
+                  sessions:
+                    type: array
+                    items: { $ref: '#/components/schemas/Usage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /capacity:
+    get:
+      tags: [system]
+      summary: Current free resources and load
+      description: Lets the UI show "available" / "busy, about N in queue" before launching.
+      operationId: getCapacity
+      responses:
+        '200':
+          description: Capacity
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Capacity' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /health:
+    get:
+      tags: [system]
+      summary: Health check
+      operationId: getHealth
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok, degraded] }
+                  version: { type: string }
+                  backend: { type: string, enum: [docker, mock] }
+
+webhooks:
+  sessionEvent:
+    post:
+      summary: Event sent by the server to the platform
+      description: |
+        Sent to the URL the platform configures on the server. The body is signed:
+        header `X-Signature: sha256=<hex HMAC-SHA256 of the raw body with the shared secret>`.
+        Delivery is at-least-once: use `event_id` to discard duplicates.
+        The platform should answer 2xx quickly; failed deliveries are retried with backoff.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Event' }
+      responses:
+        '200':
+          description: Received
+
+components:
+  securitySchemes:
+    serviceToken:
+      type: http
+      scheme: bearer
+      description: Static secret shared between the platform's backend and the orchestrator.
+
+  parameters:
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema: { type: string, example: 'ses_7f3a9c' }
+    EnvironmentId:
+      name: environmentId
+      in: path
+      required: true
+      schema: { type: string, example: 'gazebo-diff-drive' }
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing or invalid service token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Stable machine-readable code
+          examples: [no_capacity, concurrent_limit, not_running, not_found, invalid_request, unauthorized, not_implemented]
+        message: { type: string }
+
+    Resources:
+      type: object
+      required: [cpus, memory_mb, vram_mb]
+      properties:
+        cpus: { type: number, example: 4 }
+        memory_mb: { type: integer, example: 8192 }
+        vram_mb:
+          type: integer
+          description: For environments, an estimate used for admission control (VRAM cannot be isolated).
+          example: 600
+
+    Environment:
+      type: object
+      required: [id, name, description, kind, resources, ros]
+      properties:
+        id: { type: string, example: 'gazebo-diff-drive' }
+        name: { type: string, example: 'Gazebo: diff_drive' }
+        description: { type: string }
+        kind:
+          type: string
+          enum: [desktop, headless]
+          description: '`desktop` = streamed GUI (today). `headless` = batch job (future).'
+        thumbnail_url: { type: [string, 'null'] }
+        tags:
+          type: array
+          items: { type: string }
+          example: [gazebo, ros2-jazzy, wheeled]
+        resources:
+          $ref: '#/components/schemas/Resources'
+        available:
+          type: boolean
+          description: The environment's image is on the server. If false, creating a session answers 503 `environment_unavailable`.
+        ros:
+          type: object
+          required: [distro, topics]
+          properties:
+            distro: { type: string, example: jazzy }
+            topics:
+              type: array
+              description: Topics bridged to ROS 2, for the UI to show
+              items:
+                type: object
+                required: [name, type, direction]
+                properties:
+                  name: { type: string, example: '/cmd_vel' }
+                  type: { type: string, example: 'geometry_msgs/msg/Twist' }
+                  direction: { type: string, enum: [in, out] }
+
+    Limits:
+      type: object
+      description: Derived by the platform from the user's plan. Enforced by the server.
+      required: [max_duration_minutes, idle_timeout_minutes]
+      properties:
+        max_duration_minutes: { type: integer, minimum: 1, example: 120 }
+        idle_timeout_minutes:
+          type: integer
+          minimum: 1
+          example: 15
+          description: >
+            Stopped (stop_reason idle) after this long with no browser on the desktop and no ROS 2
+            connection from outside. session.idle_warning is sent 5 minutes before.
+        max_concurrent_sessions:
+          type: integer
+          minimum: 1
+          default: 1
+          description: Safety net; the platform should already check it.
+        cpus: { type: number, description: 'Cap; defaults to the environment value' }
+        memory_mb: { type: integer, description: 'Cap; defaults to the environment value' }
+        persistent_workspace:
+          type: boolean
+          default: false
+          description: >
+            Mount the user's workspace (one per user, kept between sessions) at ~/workspace in
+            the desktop. Without it the session starts and ends with nothing of the user's.
+        workspace_quota_mb:
+          type: [integer, 'null']
+          example: 5120
+          description: >
+            Soft quota: when the measured size goes over it, workspace.over_quota is sent (once).
+            Nothing is blocked or deleted; the platform decides.
+
+    CreateSessionRequest:
+      type: object
+      required: [user_id, environment_id, limits]
+      properties:
+        user_id:
+          type: string
+          description: Opaque id from the platform. The server stores no other personal data.
+        environment_id: { type: string }
+        limits: { $ref: '#/components/schemas/Limits' }
+        queue_if_full:
+          type: boolean
+          default: false
+        metadata:
+          type: object
+          additionalProperties: { type: string }
+          description: Free-form tags echoed back in the session and its events (e.g. plan id).
+
+    SessionStatus:
+      type: string
+      enum: [pending, queued, starting, running, stopping, stopped, failed]
+
+    StopReason:
+      type: string
+      enum: [user, expired, idle, quota_exceeded, admin, error]
+
+    Session:
+      type: object
+      required: [id, user_id, environment_id, status, limits, created_at]
+      properties:
+        id: { type: string, example: 'ses_7f3a9c' }
+        user_id: { type: string }
+        environment_id: { type: string }
+        status: { $ref: '#/components/schemas/SessionStatus' }
+        stop_reason:
+          oneOf:
+            - $ref: '#/components/schemas/StopReason'
+            - type: 'null'
+        error:
+          type: [string, 'null']
+          description: Human-readable cause when status is `failed` or stop_reason is `error`
+        queue_position:
+          type: [integer, 'null']
+          description: Only when status is `queued`
+        limits: { $ref: '#/components/schemas/Limits' }
+        created_at: { type: string, format: date-time }
+        started_at: { type: [string, 'null'], format: date-time }
+        expires_at: { type: [string, 'null'], format: date-time }
+        stopped_at: { type: [string, 'null'], format: date-time }
+        last_activity_at: { type: [string, 'null'], format: date-time }
+        desktop:
+          description: Present when running. Open it with a link from /access-token (the bare url only shows "no desktop here").
+          oneOf:
+            - type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  description: Base address of the desktops on the server
+                  example: 'https://192.168.10.202/'
+            - type: 'null'
+        ros:
+          description: Present when running. Shown to the user so they can connect their ROS 2 nodes.
+          oneOf:
+            - type: object
+              required: [distro, zenoh_endpoint, username, password, zenoh_config_override]
+              properties:
+                distro: { type: string, example: jazzy }
+                zenoh_endpoint:
+                  type: string
+                  description: 'tcp/<server>:<41000+slot>'
+                  example: 'tcp/192.168.10.202:41000'
+                username: { type: string, description: 'Zenoh login (the session id)' }
+                password: { type: string, description: 'Zenoh password, random per session' }
+                zenoh_config_override:
+                  type: string
+                  description: >
+                    Ready to use on the user's machine, together with
+                    RMW_IMPLEMENTATION=rmw_zenoh_cpp:
+                    export ZENOH_CONFIG_OVERRIDE='<this value>'
+                  example: 'mode="client";connect/endpoints=["tcp/192.168.10.202:41000"];transport/auth/usrpwd/user="ses_7f3a9c";transport/auth/usrpwd/password="..."'
+            - type: 'null'
+        connections:
+          description: Present when running. Who is connected right now (looked at every 15 s).
+          oneOf:
+            - type: object
+              required: [desktop, ros]
+              properties:
+                desktop:
+                  type: boolean
+                  description: >
+                    A browser has the desktop open. Only one browser at a time can: if true,
+                    opening it elsewhere will keep retrying until that one is closed.
+                ros:
+                  type: integer
+                  description: Connections from outside to the session's Zenoh router (a ROS 2 node opens about two)
+            - type: 'null'
+        workspace:
+          description: Present when the session mounts the user's persistent workspace
+          oneOf:
+            - type: object
+              required: [path]
+              properties:
+                path: { type: string, example: /home/ubuntu/workspace }
+                size_mb: { type: [integer, 'null'] }
+                quota_mb: { type: [integer, 'null'] }
+                measured_at: { type: [string, 'null'], format: date-time }
+            - type: 'null'
+        simulator:
+          description: >
+            Present when running and the environment opens a simulator. The session is not
+            stopped when the simulator dies: the user can start it again from the desktop.
+          oneOf:
+            - $ref: '#/components/schemas/Simulator'
+            - type: 'null'
+        metadata:
+          type: object
+          additionalProperties: { type: string }
+
+    Simulator:
+      type: object
+      required: [state, oom_kills]
+      properties:
+        state:
+          type: string
+          enum: [starting, ok, down]
+          description: '`starting`: desktop ready, simulator not seen yet. Checked every 15 s.'
+        since: { type: [string, 'null'], format: date-time }
+        oom_kills:
+          type: integer
+          description: Processes killed in the session for going over its memory cap
+        cause:
+          type: string
+          enum: [exited, out_of_memory, never_started]
+          description: Only in `session.simulator_down` events
+
+    Workspace:
+      type: object
+      required: [user_id, over_quota, in_use, created_at]
+      properties:
+        user_id: { type: string }
+        size_mb: { type: [integer, 'null'], description: 'Last measured size (null until a session has measured it)' }
+        measured_at: { type: [string, 'null'], format: date-time }
+        over_quota: { type: boolean }
+        in_use: { type: boolean, description: Mounted in an active session }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: [string, 'null'], format: date-time }
+
+    AccessToken:
+      type: object
+      required: [token, url, expires_at]
+      properties:
+        token: { type: string }
+        url:
+          type: string
+          description: 'Link to open the desktop: https://<server>/_sim/enter?token=<token>. Once, within 2 minutes.'
+        expires_at: { type: string, format: date-time }
+
+    Usage:
+      type: object
+      required: [wall_minutes, gpu_minutes]
+      properties:
+        session_id: { type: [string, 'null'] }
+        environment_id: { type: [string, 'null'] }
+        started_at: { type: [string, 'null'], format: date-time }
+        stopped_at: { type: [string, 'null'], format: date-time }
+        wall_minutes:
+          type: number
+          description: Time in status `running`
+        gpu_minutes:
+          type: number
+          description: Minutes with a GPU process alive in the session (to be refined)
+        peak_vram_mb: { type: [integer, 'null'] }
+        avg_cpu: { type: [number, 'null'], description: 'Average CPUs used' }
+
+    Capacity:
+      type: object
+      required: [gpus, sessions_running, sessions_queued, accepting, slots_total, slots_free]
+      properties:
+        accepting:
+          type: boolean
+          description: False in maintenance mode
+        sessions_running: { type: integer }
+        sessions_queued: { type: integer }
+        slots_total: { type: integer }
+        slots_free: { type: integer }
+        cpus_free: { type: number }
+        memory_free_mb: { type: integer }
+        gpus:
+          type: array
+          items:
+            type: object
+            required: [index, name, vram_total_mb, vram_free_mb, utilization_pct]
+            properties:
+              index: { type: integer }
+              name: { type: string, example: 'NVIDIA GeForce RTX 3060' }
+              vram_total_mb: { type: integer }
+              vram_free_mb: { type: integer }
+              utilization_pct: { type: number }
+        environments_available:
+          type: array
+          description: Environment ids that would start right now
+          items: { type: string }
+
+    Event:
+      type: object
+      required: [event_id, type, occurred_at, session_id, user_id]
+      properties:
+        event_id: { type: string }
+        type:
+          type: string
+          enum: [session.running, session.expiring, session.idle_warning, session.stopped, session.failed, session.simulator_down, session.simulator_up, workspace.over_quota, usage.tick]
+        occurred_at: { type: string, format: date-time }
+        session_id: { type: string }
+        user_id: { type: string }
+        stop_reason:
+          oneOf:
+            - $ref: '#/components/schemas/StopReason'
+            - type: 'null'
+        expires_at: { type: [string, 'null'], format: date-time }
+        workspace:
+          type: [object, 'null']
+          description: 'In `workspace.over_quota`: {size_mb, quota_mb}'
+        stops_at:
+          type: [string, 'null']
+          format: date-time
+          description: In `session.idle_warning`, when the session will be stopped if nobody connects
+        simulator:
+          description: In `session.simulator_down` (with `cause`) and `session.simulator_up`
+          oneOf:
+            - $ref: '#/components/schemas/Simulator'
+            - type: 'null'
+        usage:
+          description: >
+            In `session.stopped`: total of the session. In `usage.tick`: usage of the period from
+            `usage.started_at` to `usage.stopped_at` (every 5 minutes, and a last one right before
+            `session.stopped`); the ticks of a session add up to its total.
+          oneOf:
+            - $ref: '#/components/schemas/Usage'
+            - type: 'null'
+        metadata:
+          type: object
+          additionalProperties: { type: string }
