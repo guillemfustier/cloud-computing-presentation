@@ -1,0 +1,18 @@
+# VRAM is an estimate for admission control: measure it with nvidia-smi and adjust.
+id: gazebo-sensors-demo
+name: "Gazebo: sensors_demo"
+description: "Camera and LiDAR example world."
+kind: desktop
+tags: [gazebo, ros2-jazzy, sensors]
+resources: {cpus: 3, memory_mb: 4096, vram_mb: 900}
+ros:
+  distro: jazzy
+  topics:
+    - {name: /clock, type: rosgraph_msgs/msg/Clock, direction: out}
+    - {name: /camera, type: sensor_msgs/msg/Image, direction: out}
+    - {name: /scan, type: sensor_msgs/msg/LaserScan, direction: out}
+runtime:
+  image: sim-desktop:0.4
+  profile: selkies
+  gpu: true
+  world: sensors_demo

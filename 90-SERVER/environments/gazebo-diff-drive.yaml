@@ -1,0 +1,18 @@
+# VRAM is an estimate for admission control. Measured 2026-12-07 on the RTX 3060: gz sim gui 318 MiB; whole session ~1.7 GB RAM, ~1.4 CPUs.
+id: gazebo-diff-drive
+name: "Gazebo: diff_drive"
+description: "Two-wheeled blue car on a plane. Drive it with /cmd_vel."
+kind: desktop
+tags: [gazebo, ros2-jazzy, wheeled]
+resources: {cpus: 3, memory_mb: 4096, vram_mb: 600}
+ros:
+  distro: jazzy
+  topics:
+    - {name: /clock, type: rosgraph_msgs/msg/Clock, direction: out}
+    - {name: /cmd_vel, type: geometry_msgs/msg/Twist, direction: in}
+    - {name: /odom, type: nav_msgs/msg/Odometry, direction: out}
+runtime:
+  image: sim-desktop:0.4
+  profile: selkies
+  gpu: true
+  world: diff_drive

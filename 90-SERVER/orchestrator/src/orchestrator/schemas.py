@@ -1,0 +1,182 @@
+"""Request and response bodies of the API. Kept in line with ../../openapi.yaml."""
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from .catalog import Resources, RosInfo
+
+SessionStatus = Literal["pending", "queued", "starting", "running", "stopping", "stopped", "failed"]
+StopReason = Literal["user", "expired", "idle", "quota_exceeded", "admin", "error"]
+
+
+class Error(BaseModel):
+    code: str
+    message: str
+
+
+class EnvironmentOut(BaseModel):
+    id: str
+    name: str
+    description: str
+    kind: Literal["desktop", "headless"]
+    thumbnail_url: str | None
+    tags: list[str]
+    resources: Resources
+    ros: RosInfo
+    # The environment's image is on the server. If false, sessions of it cannot be created.
+    available: bool = True
+
+
+class EnvironmentList(BaseModel):
+    items: list[EnvironmentOut]
+
+
+class Limits(BaseModel):
+    max_duration_minutes: int = Field(ge=1, le=7 * 24 * 60)
+    idle_timeout_minutes: int = Field(ge=1)
+    max_concurrent_sessions: int = Field(default=1, ge=1)
+    cpus: float | None = Field(default=None, gt=0)
+    memory_mb: int | None = Field(default=None, gt=0)
+    persistent_workspace: bool = False
+    workspace_quota_mb: int | None = None
+
+
+class CreateSessionRequest(BaseModel):
+    user_id: str = Field(min_length=1, max_length=128)
+    environment_id: str
+    limits: Limits
+    queue_if_full: bool = False
+    metadata: dict[str, str] = {}
+
+
+class ExtendRequest(BaseModel):
+    minutes: int = Field(ge=1, le=1440)
+
+
+class DesktopInfo(BaseModel):
+    # Base address of the desktops. To open this session's desktop the user needs a link with
+    # an access token (POST /sessions/{id}/access-token).
+    url: str
+
+
+class SessionRosInfo(BaseModel):
+    distro: str
+    zenoh_endpoint: str
+    username: str
+    password: str
+    # Ready to use on the user's machine: export ZENOH_CONFIG_OVERRIDE='<this>'
+    zenoh_config_override: str
+
+
+class AccessToken(BaseModel):
+    token: str
+    url: str
+    expires_at: datetime
+
+
+class SimulatorInfo(BaseModel):
+    # starting: desktop ready, simulator not seen yet; ok: running; down: it died
+    state: Literal["starting", "ok", "down"]
+    since: datetime | None = None
+    # Processes killed in the session for going over its memory cap
+    oom_kills: int = 0
+
+
+class Connections(BaseModel):
+    # A browser has the desktop open. Selkies serves one browser at a time: if true, opening it
+    # somewhere else will not work until that one is closed.
+    desktop: bool
+    # Connections to the session's Zenoh router from outside (a ROS 2 node opens about two)
+    ros: int
+
+
+class SessionWorkspace(BaseModel):
+    path: str  # inside the desktop
+    size_mb: int | None = None
+    quota_mb: int | None = None
+    measured_at: datetime | None = None
+
+
+class Workspace(BaseModel):
+    user_id: str
+    size_mb: int | None = None  # last measured, while a session of the user was running
+    measured_at: datetime | None = None
+    over_quota: bool
+    in_use: bool  # mounted in an active session
+    created_at: datetime
+    last_used_at: datetime | None = None
+
+
+class SessionOut(BaseModel):
+    id: str
+    user_id: str
+    environment_id: str
+    status: SessionStatus
+    stop_reason: StopReason | None = None
+    error: str | None = None
+    queue_position: int | None = None
+    limits: Limits
+    created_at: datetime
+    started_at: datetime | None = None
+    expires_at: datetime | None = None
+    stopped_at: datetime | None = None
+    last_activity_at: datetime | None = None
+    desktop: DesktopInfo | None = None
+    ros: SessionRosInfo | None = None
+    simulator: SimulatorInfo | None = None
+    connections: Connections | None = None
+    workspace: SessionWorkspace | None = None
+    metadata: dict[str, str] = {}
+
+
+class SessionList(BaseModel):
+    items: list[SessionOut]
+    next_cursor: str | None = None
+
+
+class Usage(BaseModel):
+    session_id: str | None = None
+    environment_id: str | None = None
+    started_at: datetime | None = None
+    stopped_at: datetime | None = None
+    wall_minutes: float
+    gpu_minutes: float
+    peak_vram_mb: int | None = None
+    avg_cpu: float | None = None
+
+
+class UserUsage(BaseModel):
+    user_id: str
+    from_: datetime = Field(alias="from")
+    to: datetime
+    total: Usage
+    sessions: list[Usage]
+
+    model_config = {"populate_by_name": True}
+
+
+class GpuOut(BaseModel):
+    index: int
+    name: str
+    vram_total_mb: int
+    vram_free_mb: int
+    utilization_pct: float
+
+
+class Capacity(BaseModel):
+    accepting: bool
+    sessions_running: int
+    sessions_queued: int
+    slots_total: int
+    slots_free: int
+    cpus_free: float
+    memory_free_mb: int
+    gpus: list[GpuOut]
+    environments_available: list[str]
+
+
+class Health(BaseModel):
+    status: Literal["ok", "degraded"]
+    version: str
+    backend: str

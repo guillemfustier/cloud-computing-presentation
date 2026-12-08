@@ -1,0 +1,265 @@
+"""Runs each session as a Docker container on this machine (same idea as 99-CODE-DEMO/run.sh)."""
+import logging
+
+import docker
+import time
+
+from docker.errors import APIError, ImageNotFound, NotFound
+from docker.types import DeviceRequest
+
+from ..catalog import Environment
+from ..config import Settings
+from .base import (
+    LABEL_ENV,
+    LABEL_MANAGED,
+    LABEL_SESSION,
+    LABEL_USER,
+    LABEL_WORKSPACE,
+    ContainerState,
+    GpuInfo,
+    LaunchSpec,
+    Probe,
+    container_name,
+)
+
+log = logging.getLogger(__name__)
+
+# One look inside a session. Prints:
+#   alive|dead|none   the process in $P (passed by env, so this shell's own command line does not match)
+#   desktop <n>       connections to the desktop (nginx, 8080) from outside the container: browsers
+#                     come through the proxy on a long-lived WebSocket. (Selkies' own connections to
+#                     its signalling, 8081, are always there, so they cannot tell.)
+#   ros <n>           connections to the Zenoh router (7447) from outside the container
+#   memory.events     of the container's cgroup (oom_kill counter)
+_PROBE_SH = r"""
+if [ -z "$P" ]; then echo none; elif pgrep -f -- "$P" >/dev/null; then echo alive; else echo dead; fi
+own=" $(hostname -i 2>/dev/null) "
+outside() {
+  ss -Htn state established "( sport = :$1 )" 2>/dev/null | awk '{print $4}' | sed -E 's/^\[?(::ffff:)?//; s/\]?:[0-9]+$//' \
+    | grep -vE '^(127\.|::1$)' | while read ip; do case "$own" in *" $ip "*) ;; *) echo "$ip";; esac; done | wc -l
+}
+echo desktop $(outside 8080)
+echo ros $(outside 7447)
+cat /sys/fs/cgroup/memory.events 2>/dev/null
+"""
+
+# Selkies answers on 8080 inside the container (plain HTTP: TLS ends at the proxy);
+# 401 means nginx is up and asking for the login the proxy sends
+_READY_CMD = ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "http://localhost:8080/"]
+
+
+class DockerBackend:
+    def __init__(self, settings: Settings):
+        self.client = docker.from_env()
+        self.s = settings
+        self._nvml = _Nvml()
+        self._images: dict[str, tuple[float, bool]] = {}  # image -> (checked at, present)
+        if not settings.turn_secret:
+            log.warning("SIM_TURN_SECRET is empty: desktops will have no TURN server and video may not connect")
+
+    def start(self, spec: LaunchSpec) -> str:
+        env = spec.environment
+        rt = env.runtime
+        s = self.s
+        environment = {"TZ": s.timezone, **rt.env, **spec.extra_env}
+        ports: dict[str, int] = {}
+        network = None
+
+        if rt.profile == "selkies":
+            p = spec.ports
+            assert p is not None, "selkies sessions need ports"
+            zenoh_auth = (
+                f'transport/auth/usrpwd/user="{spec.zenoh_user}";'
+                f'transport/auth/usrpwd/password="{spec.zenoh_password}"'
+            )
+            environment.update(
+                {
+                    # Desktop: plain HTTP behind the proxy, with Selkies' own login kept on
+                    "PASSWD": spec.password,
+                    "SELKIES_ENABLE_HTTPS": "false",
+                    "SELKIES_ENABLE_BASIC_AUTH": "true",
+                    "DISPLAY_SIZEW": str(s.desktop_width),
+                    "DISPLAY_SIZEH": str(s.desktop_height),
+                    # Shared coturn: Selkies makes time-limited credentials from the secret
+                    # and does not start its own TURN server
+                    "SELKIES_TURN_HOST": spec.public_host,
+                    "SELKIES_TURN_PORT": str(s.turn_port),
+                    "SELKIES_TURN_PROTOCOL": s.turn_protocol,
+                    "SELKIES_TURN_SHARED_SECRET": s.turn_secret,
+                    # Zenoh: the session's router asks for this login, and the nodes inside use it
+                    "SIM_ZENOH_USER": spec.zenoh_user,
+                    "SIM_ZENOH_PASSWORD": spec.zenoh_password,
+                    "ZENOH_CONFIG_OVERRIDE": zenoh_auth,
+                }
+            )
+            if rt.world:
+                environment["SIM_WORLD"] = rt.world
+            ports = {"7447/tcp": p.zenoh}
+            network = s.sessions_network
+
+        container = self.client.containers.run(
+            rt.image,
+            command=rt.command,
+            name=container_name(spec.session_id),
+            detach=True,
+            labels={
+                LABEL_MANAGED: "true",
+                LABEL_SESSION: spec.session_id,
+                LABEL_USER: spec.user_id,
+                LABEL_ENV: env.id,
+            },
+            environment=environment,
+            ports=ports,
+            network=network,
+            volumes={spec.workspace_volume: {"bind": rt.workspace_path, "mode": "rw"}} if spec.workspace_volume else None,
+            shm_size=rt.shm_size,
+            mem_limit=f"{spec.memory_mb}m",
+            nano_cpus=int(spec.cpus * 1e9),
+            device_requests=[DeviceRequest(count=1, capabilities=[["gpu"]])] if rt.gpu else None,
+            # The user is not root and cannot become root (sim-desktop image): no capabilities and
+            # no setuid, as a second barrier. Few processes, so a fork bomb stays in the session.
+            cap_drop=["ALL"],
+            security_opt=["no-new-privileges:true"],
+            pids_limit=s.session_pids_limit,
+            # Selkies creates its gamepad devices here (it used to do it as root)
+            tmpfs={"/dev/input": "mode=1777,size=64k"},
+        )
+        return container.id
+
+    def state(self, container_id: str) -> ContainerState:
+        try:
+            c = self.client.containers.get(container_id)
+        except NotFound:
+            return "missing"
+        return "running" if c.status in ("created", "running", "restarting") else "exited"
+
+    def ready(self, container_id: str, environment: Environment) -> bool:
+        if environment.runtime.profile != "selkies":
+            return self.state(container_id) == "running"
+        try:
+            c = self.client.containers.get(container_id)
+            if c.status != "running":
+                return False
+            result = c.exec_run(_READY_CMD)
+        except (NotFound, APIError):
+            return False
+        return result.exit_code == 0 and result.output.decode().strip() in ("200", "401")
+
+    def probe(self, container_id: str, process: str | None) -> Probe | None:
+        try:
+            c = self.client.containers.get(container_id)
+            if c.status != "running":
+                return None
+            result = c.exec_run(["sh", "-c", _PROBE_SH], environment={"P": process or ""})
+        except (NotFound, APIError):
+            return None
+        lines = result.output.decode(errors="replace").split("\n")
+        first = lines[0].strip()
+        if first not in ("alive", "dead", "none"):
+            return None
+        values = {}
+        for line in lines[1:]:
+            parts = line.split()
+            if len(parts) == 2 and parts[1].isdigit():
+                values[parts[0]] = int(parts[1])
+        return Probe(
+            process_alive=None if first == "none" else first == "alive",
+            oom_kills=values.get("oom_kill", 0),
+            desktop_connected=values.get("desktop", 0) > 0,
+            ros_connections=values.get("ros", 0),
+        )
+
+    def stop(self, container_id: str) -> None:
+        try:
+            c = self.client.containers.get(container_id)
+        except NotFound:
+            return
+        try:
+            c.stop(timeout=10)
+        except APIError as e:
+            log.warning("stop %s: %s", container_id[:12], e)
+        try:
+            c.remove(force=True)
+        except NotFound:
+            pass
+
+    def managed_containers(self) -> dict[str, str]:
+        found = self.client.containers.list(all=True, filters={"label": f"{LABEL_MANAGED}=true"})
+        return {c.id: c.labels.get(LABEL_SESSION, "") for c in found}
+
+    def gpus(self) -> list[GpuInfo]:
+        return self._nvml.gpus()
+
+    def image_available(self, image: str) -> bool:
+        checked = self._images.get(image)
+        if checked and time.monotonic() - checked[0] < 30:
+            return checked[1]
+        try:
+            self.client.images.get(image)
+            present = True
+        except ImageNotFound:
+            present = False
+        except APIError as e:
+            log.warning("checking image %s: %s", image, e)
+            return True  # do not hide environments because Docker hiccuped
+        self._images[image] = (time.monotonic(), present)
+        return present
+
+    def ensure_volume(self, name: str, user_id: str) -> None:
+        try:
+            self.client.volumes.get(name)
+        except NotFound:
+            self.client.volumes.create(name, labels={LABEL_MANAGED: "true", LABEL_WORKSPACE: "true", LABEL_USER: user_id})
+
+    def delete_volume(self, name: str) -> bool:
+        try:
+            self.client.volumes.get(name).remove(force=True)
+            return True
+        except NotFound:
+            return False
+
+    def measure_workspace(self, container_id: str, path: str) -> int | None:
+        try:
+            c = self.client.containers.get(container_id)
+            if c.status != "running":
+                return None
+            result = c.exec_run(["timeout", "30", "du", "-sm", path])
+        except (NotFound, APIError):
+            return None
+        first = result.output.decode(errors="replace").split()
+        return int(first[0]) if result.exit_code == 0 and first and first[0].isdigit() else None
+
+
+class _Nvml:
+    """GPU state through NVML. Returns [] if there is no NVIDIA driver visible."""
+
+    def __init__(self):
+        self.ok = False
+        try:
+            import pynvml
+
+            pynvml.nvmlInit()
+            self.nv = pynvml
+            self.ok = True
+        except Exception as e:  # driver not visible from this container, etc.
+            log.warning("NVML not available, GPU admission disabled: %s", e)
+
+    def gpus(self) -> list[GpuInfo]:
+        if not self.ok:
+            return []
+        nv = self.nv
+        out = []
+        for i in range(nv.nvmlDeviceGetCount()):
+            h = nv.nvmlDeviceGetHandleByIndex(i)
+            mem = nv.nvmlDeviceGetMemoryInfo(h)
+            name = nv.nvmlDeviceGetName(h)
+            out.append(
+                GpuInfo(
+                    index=i,
+                    name=name.decode() if isinstance(name, bytes) else name,
+                    vram_total_mb=mem.total // 2**20,
+                    vram_free_mb=mem.free // 2**20,
+                    utilization_pct=float(nv.nvmlDeviceGetUtilizationRates(h).gpu),
+                )
+            )
+        return out

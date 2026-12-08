@@ -1,0 +1,120 @@
+"""Fake backend: no Docker and no GPU. For tests and for the web team to develop against the API.
+
+A session becomes ready `startup_s` seconds after it starts. An environment whose image is
+"fail" exits right away, to try the failure path.
+"""
+import threading
+import time
+import uuid
+
+from ..catalog import Environment
+from .base import ContainerState, GpuInfo, LaunchSpec, Probe
+
+
+class MockBackend:
+    def __init__(self, startup_s: float = 2.0, vram_total_mb: int = 12288):
+        self.startup_s = startup_s
+        self.vram_total_mb = vram_total_mb
+        self._lock = threading.Lock()
+        # container_id -> (session_id, started monotonic, vram estimate, state)
+        self.containers: dict[str, dict] = {}
+        self.volumes: dict[str, dict] = {}  # name -> {"user_id", "size_mb"}
+        self.missing_images: set[str] = set()
+
+    def start(self, spec: LaunchSpec) -> str:
+        cid = uuid.uuid4().hex
+        with self._lock:
+            self.containers[cid] = {
+                "session_id": spec.session_id,
+                "t0": time.monotonic(),
+                "vram": spec.environment.resources.vram_mb if spec.environment.runtime.gpu else 0,
+                "state": "exited" if spec.environment.runtime.image == "fail" else "running",
+                "process_alive": True,
+                "oom_kills": 0,
+                # someone is using it, so tests that are not about idleness are not stopped for it
+                "desktop": True,
+                "ros": 0,
+                "volume": spec.workspace_volume,
+            }
+        return cid
+
+    def state(self, container_id: str) -> ContainerState:
+        with self._lock:
+            c = self.containers.get(container_id)
+            return c["state"] if c else "missing"
+
+    def ready(self, container_id: str, environment: Environment) -> bool:
+        with self._lock:
+            c = self.containers.get(container_id)
+            return bool(c) and c["state"] == "running" and time.monotonic() - c["t0"] >= self.startup_s
+
+    def probe(self, container_id: str, process: str | None) -> Probe | None:
+        with self._lock:
+            c = self.containers.get(container_id)
+            if not c or c["state"] != "running":
+                return None
+            return Probe(
+                process_alive=c["process_alive"] if process else None,
+                oom_kills=c["oom_kills"],
+                desktop_connected=c["desktop"],
+                ros_connections=c["ros"],
+            )
+
+    def set_users(self, container_id: str, desktop: bool, ros: int = 0) -> None:
+        """Test helper: who is connected to the session."""
+        with self._lock:
+            self.containers[container_id]["desktop"] = desktop
+            self.containers[container_id]["ros"] = ros
+
+    def kill_process(self, container_id: str, oom: bool = False) -> None:
+        """Test helper: the watched process dies (killed for memory if oom)."""
+        with self._lock:
+            c = self.containers[container_id]
+            c["process_alive"] = False
+            c["oom_kills"] += 1 if oom else 0
+
+    def revive_process(self, container_id: str) -> None:
+        """Test helper: the user starts the watched process again."""
+        with self._lock:
+            self.containers[container_id]["process_alive"] = True
+
+    def stop(self, container_id: str) -> None:
+        with self._lock:
+            self.containers.pop(container_id, None)
+
+    def kill(self, container_id: str) -> None:
+        """Test helper: simulate a crash."""
+        with self._lock:
+            self.containers[container_id]["state"] = "exited"
+
+    def managed_containers(self) -> dict[str, str]:
+        with self._lock:
+            return {cid: c["session_id"] for cid, c in self.containers.items()}
+
+    def image_available(self, image: str) -> bool:
+        return image not in self.missing_images
+
+    def ensure_volume(self, name: str, user_id: str) -> None:
+        with self._lock:
+            self.volumes.setdefault(name, {"user_id": user_id, "size_mb": 0})
+
+    def delete_volume(self, name: str) -> bool:
+        with self._lock:
+            return self.volumes.pop(name, None) is not None
+
+    def measure_workspace(self, container_id: str, path: str) -> int | None:
+        with self._lock:
+            c = self.containers.get(container_id)
+            if not c or c["state"] != "running" or not c.get("volume"):
+                return None
+            return self.volumes[c["volume"]]["size_mb"]
+
+    def gpus(self) -> list[GpuInfo]:
+        # Running sessions use their estimate once ready; starting ones are counted by the orchestrator
+        with self._lock:
+            used = sum(
+                c["vram"]
+                for c in self.containers.values()
+                if c["state"] == "running" and time.monotonic() - c["t0"] >= self.startup_s
+            )
+        return [GpuInfo(0, "Mock GPU", self.vram_total_mb, self.vram_total_mb - used, 0.0)]
