@@ -1,13 +1,17 @@
 # Selkies desktop (WebRTC, NVIDIA GPU) + ROS 2 Jazzy + Gazebo Harmonic + Zenoh
-# Base: official Selkies image on Ubuntu 24.04 (Jazzy only has packages for 24.04)
-FROM ghcr.io/selkies-project/nvidia-egl-desktop:24.04
+# Base: official Selkies image on Ubuntu 24.04 (Jazzy only has packages for 24.04), pinned by
+# digest so a rebuild gets the same base. To update: docker buildx imagetools inspect <image>
+FROM ghcr.io/selkies-project/nvidia-egl-desktop:24.04@sha256:7e9f85c6839a6156dcfd9b529a82b33c881949003346c92b938dba6aadcfb3cc
 
 USER root
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Official ROS 2 repository (ros2-apt-source package) + ROS base, Gazebo, bridge, Zenoh and RViz
+# Official ROS 2 repository (ros2-apt-source package, pinned) + ROS base, Gazebo, bridge, Zenoh
+# and RViz. The ROS repository only keeps the latest build of each package, so those are whatever
+# is current when the image is built: the built image tag is what pins them.
+ARG ROS_APT_SOURCE_VERSION=1.3.0
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
- && VER=$(curl -fsSL https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | grep -F '"tag_name"' | cut -d'"' -f4) \
+ && VER=${ROS_APT_SOURCE_VERSION} \
  && curl -fsSL -o /tmp/ros2-apt-source.deb \
       "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${VER}/ros2-apt-source_${VER}.noble_all.deb" \
  && apt-get install -y /tmp/ros2-apt-source.deb && rm /tmp/ros2-apt-source.deb \
