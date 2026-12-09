@@ -1,0 +1,20 @@
+# Proof-of-concept web platform. Runs next to the GPU server's stack (90-SERVER) and joins its
+# sim-edge network to reach the orchestrator and to receive its webhooks.
+#   cp .env.example .env    # same SIM_API_TOKEN and SIM_WEBHOOK_SECRET as 90-SERVER/.env
+#   docker compose up -d --build
+# Then http://<server>:8090/
+services:
+  poc-web:
+    build: .
+    image: sim-poc-web:0.1
+    container_name: sim-poc-web
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${POC_BIND:-0.0.0.0}:${POC_PORT:-8090}:8090"
+    networks: [edge]
+
+networks:
+  edge:
+    name: sim-edge
+    external: true
