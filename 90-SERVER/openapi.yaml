@@ -21,6 +21,10 @@ tags:
   - name: workspaces
   - name: usage
   - name: system
+  - name: nodes
+    description: >
+      GPU machines sessions run on. Admin only: the platform does not need these (sessions are
+      placed automatically), but it may show them.
 
 paths:
   /environments:
@@ -364,6 +368,74 @@ paths:
               schema: { $ref: '#/components/schemas/Capacity' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /nodes:
+    get:
+      tags: [nodes]
+      summary: GPU machines and their state
+      description: This server ("local") and the extra machines added, each with whether it answers and what is free.
+      operationId: listNodes
+      responses:
+        '200':
+          description: Nodes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Node' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /nodes/{name}:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,31}$' } }
+    put:
+      tags: [nodes]
+      summary: Add or update an extra GPU machine
+      description: >
+        The machine runs the node agent (90-SERVER/node, scripts/node-setup.sh), which must answer
+        now with this token. url and token may be left out to change only `enabled` of a node
+        already added. enabled=false keeps its sessions running but sends no new ones there.
+      operationId: putNode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                url: { type: string, example: 'http://100.64.0.7:8001' }
+                token: { type: string, minLength: 16 }
+                enabled: { type: boolean, default: true }
+      responses:
+        '200':
+          description: The node, as it answered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Node' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '502':
+          description: '`node_unreachable`: the agent did not answer (address, token, firewall)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [nodes]
+      summary: Remove an extra GPU machine
+      operationId: deleteNode
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`node_in_use`: it still has sessions (disable it first and wait)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /health:
     get:
       tags: [system]
@@ -572,6 +644,9 @@ components:
         queue_position:
           type: [integer, 'null']
           description: Only when status is `queued`
+        node:
+          type: [string, 'null']
+          description: GPU machine it runs (or ran) on, once launched ("local" = the main server)
         limits: { $ref: '#/components/schemas/Limits' }
         created_at: { type: string, format: date-time }
         started_at: { type: [string, 'null'], format: date-time }
@@ -586,7 +661,7 @@ components:
               properties:
                 url:
                   type: string
-                  description: Base address of the desktops on the server
+                  description: Base address of the desktops (SIM_DESKTOP_URL when published through the tunnel)
                   example: 'https://192.168.10.202/'
             - type: 'null'
         ros:
@@ -609,6 +684,23 @@ components:
                     RMW_IMPLEMENTATION=rmw_zenoh_cpp:
                     export ZENOH_CONFIG_OVERRIDE='<this value>'
                   example: 'mode="client";connect/endpoints=["tcp/192.168.10.202:41000"];transport/auth/usrpwd/user="ses_7f3a9c";transport/auth/usrpwd/password="..."'
+                tunnel:
+                  description: >
+                    Only when the server is published through its Cloudflare Tunnel
+                    (SIM_ROS_TUNNEL_HOST), else null. For users on the Internet: they install
+                    cloudflared, keep `command` running, and use this zenoh_config_override,
+                    which connects to the local end of the tunnel.
+                  oneOf:
+                    - type: object
+                      required: [hostname, command, zenoh_endpoint, zenoh_config_override]
+                      properties:
+                        hostname: { type: string, example: sim-ros-0.example.com }
+                        command:
+                          type: string
+                          example: 'cloudflared access tcp --hostname sim-ros-0.example.com --url 127.0.0.1:7447'
+                        zenoh_endpoint: { type: string, example: 'tcp/127.0.0.1:7447' }
+                        zenoh_config_override: { type: string }
+                    - type: 'null'
             - type: 'null'
         connections:
           description: Present when running. Who is connected right now (looked at every 15 s).
@@ -722,6 +814,7 @@ components:
             type: object
             required: [index, name, vram_total_mb, vram_free_mb, utilization_pct]
             properties:
+              node: { type: string, example: local }
               index: { type: integer }
               name: { type: string, example: 'NVIDIA GeForce RTX 3060' }
               vram_total_mb: { type: integer }
@@ -731,6 +824,39 @@ components:
           type: array
           description: Environment ids that would start right now
           items: { type: string }
+        nodes:
+          type: array
+          description: Per GPU machine. The totals above add up the ones online and taking sessions.
+          items: { $ref: '#/components/schemas/Node' }
+
+    Node:
+      type: object
+      required: [name, remote, online, enabled, sessions, cpus_budget, cpus_free, memory_budget_mb, memory_free_mb, gpus]
+      properties:
+        name: { type: string, example: hermano }
+        remote: { type: boolean, description: 'false for the main server ("local")' }
+        url: { type: [string, 'null'], description: Node agent address }
+        online: { type: boolean, description: Answered the last time it was asked (every 15 s) }
+        enabled: { type: boolean, description: Takes new sessions }
+        error: { type: [string, 'null'], description: Why it does not answer }
+        last_seen: { type: [string, 'null'], format: date-time }
+        version: { type: [string, 'null'] }
+        sessions: { type: integer }
+        cpus_budget: { type: number }
+        cpus_free: { type: number }
+        memory_budget_mb: { type: integer }
+        memory_free_mb: { type: integer }
+        gpus:
+          type: array
+          items:
+            type: object
+            properties:
+              node: { type: string }
+              index: { type: integer }
+              name: { type: string }
+              vram_total_mb: { type: integer }
+              vram_free_mb: { type: integer }
+              utilization_pct: { type: number }
 
     Event:
       type: object

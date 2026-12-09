@@ -12,6 +12,9 @@ so a hand-made cookie with someone else's session id gets nowhere. The proxy als
 desktop's own login (random per session) so Selkies keeps its password check as a second layer:
 the session containers share a network and must not be able to open each other's desktops.
 
+Zenoh (ROS 2) also goes through the proxy, as plain TCP: entry point "zenoh-<k>" (port 41000+k,
+compose.yaml) forwards to the Zenoh router of the session in slot k, on whichever GPU node it runs.
+
 Files are written atomically (temporary file + rename) so Traefik never reads half a file.
 """
 import base64
@@ -78,31 +81,34 @@ class Routes:
             },
         )
 
-    def add(self, session_id: str, container: str, desktop_user: str, desktop_password: str) -> None:
+    def add(self, session_id: str, desktop_url: str, desktop_user: str, desktop_password: str, zenoh_address: str | None = None, slot: int | None = None) -> None:
         if not self.enabled:
             return
         basic = base64.b64encode(f"{desktop_user}:{desktop_password}".encode()).decode()
-        self._write(
-            f"{session_id}.yml",
-            {
-                "http": {
-                    "routers": {
-                        session_id: {
-                            "rule": f"HeaderRegexp(`Cookie`, `(^|;\\s*){COOKIE}={session_id}\\.`)",
-                            "priority": 100,
-                            "entryPoints": ["websecure"],
-                            "middlewares": ["sim-auth@file", f"{session_id}-login"],
-                            "service": session_id,
-                            "tls": {},
-                        }
-                    },
-                    "middlewares": {
-                        f"{session_id}-login": {"headers": {"customRequestHeaders": {"Authorization": f"Basic {basic}"}}}
-                    },
-                    "services": {session_id: {"loadBalancer": {"servers": [{"url": f"http://{container}:8080"}]}}},
-                }
-            },
-        )
+        config: dict = {
+            "http": {
+                "routers": {
+                    session_id: {
+                        "rule": f"HeaderRegexp(`Cookie`, `(^|;\\s*){COOKIE}={session_id}\\.`)",
+                        "priority": 100,
+                        "entryPoints": ["websecure"],
+                        "middlewares": ["sim-auth@file", f"{session_id}-login"],
+                        "service": session_id,
+                        "tls": {},
+                    }
+                },
+                "middlewares": {
+                    f"{session_id}-login": {"headers": {"customRequestHeaders": {"Authorization": f"Basic {basic}"}}}
+                },
+                "services": {session_id: {"loadBalancer": {"servers": [{"url": desktop_url}]}}},
+            }
+        }
+        if zenoh_address and slot is not None:
+            config["tcp"] = {
+                "routers": {session_id: {"entryPoints": [f"zenoh-{slot}"], "rule": "HostSNI(`*`)", "service": session_id}},
+                "services": {session_id: {"loadBalancer": {"servers": [{"address": zenoh_address}]}}},
+            }
+        self._write(f"{session_id}.yml", config)
 
     def remove(self, session_id: str) -> None:
         if self.enabled:

@@ -40,9 +40,11 @@ class SessionRow(Base):
     vram_mb: Mapped[int] = mapped_column(Integer)
 
     slot: Mapped[int | None] = mapped_column(Integer)
+    node: Mapped[str] = mapped_column(String(32), default="local")  # GPU machine it runs on
     container_id: Mapped[str | None] = mapped_column(String(80))
     password: Mapped[str | None] = mapped_column(String(64))  # desktop login, only the proxy uses it
     zenoh_password: Mapped[str | None] = mapped_column(String(64))
+    turn_username: Mapped[str | None] = mapped_column(String(128))  # Cloudflare TURN, revoked at stop
     expiring_notified: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # Watched process inside the session (Gazebo): starting | ok | down. None when nothing is watched.
@@ -74,11 +76,24 @@ class WorkspaceRow(Base):
 
     user_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     volume: Mapped[str] = mapped_column(String(64), unique=True)
+    node: Mapped[str] = mapped_column(String(32), default="local")  # the volume lives on this machine
     size_mb: Mapped[int | None] = mapped_column(Integer)  # last measured (inside a session)
     measured_at: Mapped[datetime | None] = mapped_column(DateTime)
     over_quota: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class NodeRow(Base):
+    """An extra GPU machine, reached through its node agent. The main server ("local") is implicit."""
+
+    __tablename__ = "nodes"
+
+    name: Mapped[str] = mapped_column(String(32), primary_key=True)
+    url: Mapped[str] = mapped_column(String(256))  # agent, e.g. http://100.64.0.7:8001
+    token: Mapped[str] = mapped_column(String(128))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)  # False: no new sessions there
+    created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
 class EventRow(Base):

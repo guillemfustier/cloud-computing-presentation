@@ -163,6 +163,24 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None,
     def capacity():
         return orch.capacity()
 
+    @app.get(v1 + "/nodes", response_model=schemas.NodeList, tags=["nodes"], dependencies=secured, responses=ERRORS)
+    def list_nodes():
+        """GPU machines: this one ("local") and the extra ones, with whether they answer and what is free."""
+        return {"items": orch.list_nodes()}
+
+    @app.put(v1 + "/nodes/{name}", response_model=schemas.NodeOut, tags=["nodes"], dependencies=secured, responses={**ERRORS, 400: {"model": schemas.Error}, 502: {"model": schemas.Error}})
+    def put_node(name: str, body: schemas.AddNodeRequest):
+        """Add (or update) an extra GPU machine running the node agent. It must answer now.
+        enabled=false: keeps its sessions, gets no new ones (to take it out gently)."""
+        if body.name != name:
+            raise ApiError(400, "invalid_request", "name in the path and in the body differ")
+        return orch.add_node(body)
+
+    @app.delete(v1 + "/nodes/{name}", status_code=204, tags=["nodes"], dependencies=secured, responses=ERRORS)
+    def delete_node(name: str):
+        orch.remove_node(name)
+        return Response(status_code=204)
+
     @app.get("/metrics", include_in_schema=False)
     def metrics():
         # No token, for Prometheus. Not reachable through the proxy (it only forwards /_sim/).

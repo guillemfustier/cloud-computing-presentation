@@ -38,6 +38,9 @@ class Settings(BaseSettings):
 
     # Desktops: all behind the reverse proxy at https://<public_host>[:https_port]/
     https_port: int = 443
+    # Public address of the desktops when they are reached some other way, e.g. through a
+    # Cloudflare Tunnel: https://desktop.example.com. Empty: https://<public_host>[:https_port]
+    desktop_url: str = ""
     access_token_ttl_s: int = 120  # the link the platform gives the user must be opened in time
     desktop_cookie_ttl_s: int = 12 * 3600  # browser login, also cut when the session stops
     # Directory the proxy (Traefik file provider) reads its routes from. None: no proxy (mock, tests).
@@ -51,10 +54,29 @@ class Settings(BaseSettings):
     turn_port: int = 3478
     turn_protocol: Literal["tcp", "udp"] = "tcp"
     turn_secret: str = ""
+    # Cloudflare's TURN, for users on the Internet when no router port is open (both optional).
+    # Key made in the Cloudflare dashboard (Realtime > TURN): its id and its API token.
+    cf_turn_key_id: str = ""
+    cf_turn_key_token: str = ""
+    # TURN credentials of a session are valid this long (Cloudflare allows at most 48 h)
+    turn_credentials_ttl_s: int = 48 * 3600
 
-    # Session slots. Slot k publishes its Zenoh router (ROS 2) on zenoh_port_base + k.
+    # Name of this machine among the GPU nodes ("local" on the main server)
+    node_name: str = "local"
+    # GPU node agent only (another machine): address its sessions' desktop and Zenoh are
+    # published on, for the main server's proxy (e.g. its Tailscale IP). Empty on the main server:
+    # the proxy reaches sessions by name on the sim-sessions network.
+    publish_host: str = ""
+    # Remote GPU nodes: how often the main server asks them for their state
+    node_refresh_s: float = 15.0
+
+    # Session slots. Slot k is reached on zenoh_port_base + k (the proxy forwards it to the
+    # session's Zenoh router, on whichever node the session runs).
     slots: int = 8
     zenoh_port_base: int = 41000
+    # Zenoh from the Internet through a Cloudflare Tunnel: hostname of slot k, "{slot}" replaced
+    # (e.g. ros-{slot}.example.com). Users run cloudflared access tcp to it. Empty: not offered.
+    ros_tunnel_host: str = ""
 
     # Admission control. Budgets default to the host totals minus a reserve for the host itself.
     cpu_budget: float = max(1.0, float((os.cpu_count() or 4) - 2))
@@ -101,6 +123,8 @@ class Settings(BaseSettings):
 
     @property
     def public_url(self) -> str:
+        if self.desktop_url:
+            return self.desktop_url.rstrip("/")
         port = "" if self.https_port == 443 else f":{self.https_port}"
         return f"https://{self.public_host}{port}"
 

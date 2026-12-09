@@ -60,13 +60,24 @@ class DesktopInfo(BaseModel):
     url: str
 
 
+class SessionRosTunnel(BaseModel):
+    """ROS 2 from the Internet through the Cloudflare Tunnel (only when the server offers it)."""
+    hostname: str
+    # Run on the user's machine (cloudflared installed) and leave it open
+    command: str
+    zenoh_endpoint: str
+    zenoh_config_override: str
+
+
 class SessionRosInfo(BaseModel):
     distro: str
+    # Reachable on the server's network (LAN or Tailscale)
     zenoh_endpoint: str
     username: str
     password: str
     # Ready to use on the user's machine: export ZENOH_CONFIG_OVERRIDE='<this>'
     zenoh_config_override: str
+    tunnel: SessionRosTunnel | None = None
 
 
 class AccessToken(BaseModel):
@@ -115,6 +126,7 @@ class SessionOut(BaseModel):
     status: SessionStatus
     stop_reason: StopReason | None = None
     error: str | None = None
+    node: str | None = None  # GPU machine it runs (or ran) on, once launched
     queue_position: int | None = None
     limits: Limits
     created_at: datetime
@@ -157,6 +169,7 @@ class UserUsage(BaseModel):
 
 
 class GpuOut(BaseModel):
+    node: str = "local"
     index: int
     name: str
     vram_total_mb: int
@@ -174,6 +187,41 @@ class Capacity(BaseModel):
     memory_free_mb: int
     gpus: list[GpuOut]
     environments_available: list[str]
+    nodes: list["NodeOut"] = []
+
+
+class NodeOut(BaseModel):
+    """A GPU machine sessions can run on: "local" (this one) or an extra one with a node agent."""
+    name: str
+    remote: bool
+    url: str | None = None
+    online: bool
+    enabled: bool
+    error: str | None = None
+    last_seen: datetime | None = None
+    version: str | None = None
+    sessions: int
+    cpus_budget: float
+    cpus_free: float
+    memory_budget_mb: int
+    memory_free_mb: int
+    gpus: list[GpuOut]
+
+
+class AddNodeRequest(BaseModel):
+    name: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,31}$")
+    # Node agent, e.g. http://100.64.0.7:8001, and its token. Both may be left out to change only
+    # `enabled` of a node already added.
+    url: str | None = Field(default=None, pattern=r"^https?://")
+    token: str | None = Field(default=None, min_length=16)
+    enabled: bool = True
+
+
+class NodeList(BaseModel):
+    items: list[NodeOut]
+
+
+Capacity.model_rebuild()
 
 
 class Health(BaseModel):

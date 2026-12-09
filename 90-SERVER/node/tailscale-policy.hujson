@@ -1,0 +1,31 @@
+// Tailscale access policy for the GPU machines. Paste it in the Tailscale admin console →
+// Access controls (it replaces the default "everyone reaches everything"). If you already have
+// rules of your own, merge them: keep the tagOwners and the last grant.
+//
+// Who is who:
+//   tag:gpu-main   the main server (compose.yaml, --profile tailscale)
+//   tag:gpu-node   each extra GPU machine (node/compose.yaml, --profile tailscale)
+//   your devices   your laptop, phone... (logged in with your account)
+//
+// Result:
+//   - The main server reaches the extra machines ONLY on the agent (8001) and the session ports
+//     Docker publishes (32768-60999). Nothing else of them.
+//   - The extra machines reach NOTHING: not the main server, not each other, not your devices.
+//     (They answer the main server's connections; that needs no rule.) Your LAN is never in
+//     the tailnet: no machine shares subnet routes.
+//   - Your own devices keep reaching each other and may reach the GPU machines (to look at them).
+{
+	"tagOwners": {
+		"tag:gpu-main": ["autogroup:admin"],
+		"tag:gpu-node": ["autogroup:admin"],
+	},
+
+	"grants": [
+		// Your devices among themselves, as before
+		{"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
+		// You may reach the GPU machines (ssh, checking the agent)
+		{"src": ["autogroup:member"], "dst": ["tag:gpu-main", "tag:gpu-node"], "ip": ["*"]},
+		// The main server drives the extra machines: agent and session ports only
+		{"src": ["tag:gpu-main"], "dst": ["tag:gpu-node"], "ip": ["tcp:8001", "tcp:32768-60999"]},
+	],
+}

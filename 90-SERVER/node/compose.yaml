@@ -1,0 +1,67 @@
+# Extra GPU machine ("node"): runs sessions for the main server. Set up with
+#   scripts/node-setup.sh <name>        (from 90-SERVER, on this machine)
+# and then add it on the main server with scripts/add-node.sh (the setup prints the command).
+#
+# Nothing here is reached by users: the main server's proxy forwards desktops and Zenoh to the
+# sessions, and the video goes through Cloudflare's TURN. Only the main server talks to the agent
+# (token in .env), on SIM_PUBLISH_HOST: the Tailscale IP, or the LAN IP if on the same network.
+name: sim-node
+
+services:
+  # The main server's orchestrator drives this machine's Docker through it
+  agent:
+    build: ../orchestrator
+    image: sim-orchestrator:0.5
+    container_name: sim-agent
+    restart: unless-stopped
+    env_file: .env
+    # Host network: listens only on SIM_PUBLISH_HOST, and if that address is not up yet at boot
+    # (Tailscale still connecting) it exits and Docker starts it again until it is.
+    network_mode: host
+    command: ["sh", "-c", "exec uvicorn orchestrator.agent:app --host \"$$SIM_PUBLISH_HOST\" --port 8001 --no-access-log"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    pid: host  # GPU memory per session (NVML gives host PIDs)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [utility]
+
+  # Same firewall as the main server: sessions cannot connect out, except to Cloudflare's TURN
+  egress:
+    build: ../egress
+    image: sim-egress:0.2
+    container_name: sim-egress
+    restart: unless-stopped
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW]
+    environment:
+      SIM_SESSIONS_BRIDGE: sim-sessions0
+      SIM_EGRESS_ALLOW: ${SIM_EGRESS_ALLOW:-}
+      SIM_EGRESS_TURN_HOSTS: turn.cloudflare.com
+
+  # Only for machines outside the main server's network: --profile tailscale
+  tailscale:
+    profiles: [tailscale]
+    image: tailscale/tailscale:v1.104.7
+    container_name: sim-tailscale
+    restart: unless-stopped
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW]
+    devices: [/dev/net/tun]
+    environment:
+      TS_AUTHKEY: ${SIM_TAILSCALE_AUTHKEY:-}
+      TS_HOSTNAME: gpu-${SIM_NODE_NAME:-node}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+      # Only this machine joins: no subnet routes (the LAN is not shared) and the host's DNS is left alone
+      TS_ACCEPT_DNS: "false"
+      TS_EXTRA_ARGS: --advertise-tags=tag:gpu-node
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+
+volumes:
+  tailscale-state:

@@ -273,6 +273,9 @@ def test_proxy_routes_follow_sessions(client, tmp_path):
     assert router["middlewares"] == ["sim-auth@file", f"{sid}-login"]
     assert conf["services"][sid]["loadBalancer"]["servers"] == [{"url": f"http://sim-{sid}:8080"}]
     assert conf["middlewares"][f"{sid}-login"]["headers"]["customRequestHeaders"]["Authorization"].startswith("Basic ")
+    tcp = yaml.safe_load((routes / f"{sid}.yml").read_text())["tcp"]  # Zenoh of slot 0, through the proxy
+    assert tcp["routers"][sid] == {"entryPoints": ["zenoh-0"], "rule": "HostSNI(`*`)", "service": sid}
+    assert tcp["services"][sid]["loadBalancer"]["servers"] == [{"address": f"sim-{sid}:7447"}]
 
     client.delete(f"/v1/sessions/{sid}")
     assert not (routes / f"{sid}.yml").exists()
@@ -455,9 +458,12 @@ def test_metrics(client):
     text = TestClient(client.app).get("/metrics").text  # no token needed
     assert 'sim_sessions{status="running"} 1' in text
     assert "sim_slots_used 1" in text
-    assert f'sim_session_info{{session_id="{s["id"]}",user_id="u1",environment_id="gazebo-diff-drive"}} 1' in text
+    assert f'sim_session_info{{session_id="{s["id"]}",user_id="u1",environment_id="gazebo-diff-drive",node="local"}} 1' in text
     assert f'sim_session_desktop_connected{{session_id="{s["id"]}"}} 1' in text
-    assert 'sim_gpu_memory_total_bytes{gpu="0",name="Mock GPU"}' in text
+    assert 'sim_gpu_memory_total_bytes{node="local",gpu="0",name="Mock GPU"}' in text
+    assert 'sim_node_up{node="local",remote="false"} 1' in text
+    assert f'sim_session_vram_bytes{{session_id="{s["id"]}",user_id="u1"}} ' in text
+    assert 'sim_usage_minutes_total{user_id="u1",environment_id="gazebo-diff-drive"} ' in text
 
 
 def ws_limits(**extra):
@@ -543,3 +549,56 @@ def test_reload_catalogue(client, envs_dir):
     r = client.post("/v1/environments/reload")
     assert r.status_code == 400 and r.json()["code"] == "invalid_catalogue"
     assert client.get("/v1/environments/new-world").status_code == 200  # previous catalogue kept
+
+
+def test_turn_servers_per_session(make_client):
+    import httpx
+
+    from orchestrator.ice import IceConfig
+
+    client = make_client(turn_secret="s3cret", cf_turn_key_id="key1", cf_turn_key_token="tok", ros_tunnel_host="ros-{slot}.example.com", desktop_url="https://desktop.example.com/")
+    calls = []
+
+    def cloudflare(request: httpx.Request):
+        calls.append((request.url.path, request.headers["authorization"], request.content))
+        if request.url.path.endswith("/generate-ice-servers"):
+            return httpx.Response(201, json={"iceServers": [
+                {"urls": ["stun:stun.cloudflare.com:3478"]},
+                {"urls": ["turn:turn.cloudflare.com:3478?transport=udp", "turn:turn.cloudflare.com:80?transport=tcp", "turns:turn.cloudflare.com:443?transport=tcp"],
+                 "username": "cfuser", "credential": "cfpass"},
+            ]})
+        return httpx.Response(204)
+
+    client.orch.ice = IceConfig(client.orch.settings, http=httpx.Client(transport=httpx.MockTransport(cloudflare)))
+    s = new_session(client).json()
+    rtc = json.loads(next(iter(client.backend.containers.values()))["rtc_config"])
+    coturn, cf = rtc["iceServers"]
+    assert coturn["urls"] == ["turn:10.0.0.5:3478?transport=tcp"] and coturn["username"].endswith(":" + s["id"])
+    assert cf == {"urls": ["turn:turn.cloudflare.com:3478?transport=udp", "turns:turn.cloudflare.com:443?transport=tcp"], "username": "cfuser", "credential": "cfpass"}
+    assert calls[0][0] == "/v1/turn/keys/key1/credentials/generate-ice-servers" and calls[0][1] == "Bearer tok"
+    assert json.loads(calls[0][2]) == {"ttl": 48 * 3600}
+
+    client.orch.tick()
+    s = client.get(f"/v1/sessions/{s['id']}").json()
+    assert s["desktop"]["url"] == "https://desktop.example.com/"
+    assert client.post(f"/v1/sessions/{s['id']}/access-token").json()["url"].startswith("https://desktop.example.com/_sim/enter?token=")
+    tunnel = s["ros"]["tunnel"]
+    assert tunnel["hostname"] == "ros-0.example.com" and tunnel["zenoh_endpoint"] == "tcp/127.0.0.1:7447"
+    assert "cloudflared access tcp --hostname ros-0.example.com" in tunnel["command"]
+
+    client.delete(f"/v1/sessions/{s['id']}")
+    assert calls[-1][0] == "/v1/turn/keys/key1/credentials/cfuser/revoke"
+
+
+def test_cloudflare_down_keeps_lan_turn(make_client):
+    import httpx
+
+    from orchestrator.ice import IceConfig
+
+    client = make_client(turn_secret="s3cret", cf_turn_key_id="key1", cf_turn_key_token="tok")
+    client.orch.ice = IceConfig(client.orch.settings, http=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(500))))
+    s = new_session(client).json()
+    rtc = json.loads(next(iter(client.backend.containers.values()))["rtc_config"])
+    assert len(rtc["iceServers"]) == 1
+    client.orch.tick()
+    assert client.get(f"/v1/sessions/{s['id']}").json()["ros"]["tunnel"] is None

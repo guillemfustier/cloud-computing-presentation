@@ -12,6 +12,9 @@ LABEL_SESSION = "sim.session_id"
 LABEL_USER = "sim.user_id"
 LABEL_ENV = "sim.environment_id"
 LABEL_WORKSPACE = "sim.workspace"  # on workspace volumes, with sim.user_id
+LABEL_NODE = "sim.node"  # GPU machine that runs the container (missing on old containers: "local")
+
+LOCAL_NODE = "local"  # the machine the orchestrator itself runs on
 
 
 def container_name(session_id: str) -> str:
@@ -32,7 +35,6 @@ class LaunchSpec:
     session_id: str
     user_id: str
     environment: Environment
-    ports: SlotPorts | None
     password: str  # desktop login inside the container; the proxy sends it, users never see it
     zenoh_user: str
     zenoh_password: str
@@ -41,6 +43,15 @@ class LaunchSpec:
     public_host: str
     workspace_volume: str | None = None  # mounted at environment.runtime.workspace_path
     extra_env: dict[str, str] = field(default_factory=dict)
+    rtc_config: str | None = None  # TURN servers for the video (ice.py), written to /tmp/rtc.json
+
+
+@dataclass(frozen=True)
+class Endpoints:
+    """Where the proxy reaches a session: its desktop (HTTP) and its Zenoh router (TCP)."""
+
+    desktop_url: str  # http://host:port
+    zenoh_address: str  # host:port
 
 
 @dataclass(frozen=True)
@@ -50,6 +61,12 @@ class GpuInfo:
     vram_total_mb: int
     vram_free_mb: int
     utilization_pct: float
+    # For monitoring only (None when the GPU does not report it)
+    temperature_c: float | None = None
+    power_w: float | None = None
+    power_limit_w: float | None = None
+    encoder_pct: float | None = None
+    decoder_pct: float | None = None
 
 
 @dataclass(frozen=True)
@@ -83,6 +100,10 @@ class Backend(Protocol):
 
     def gpus(self) -> list[GpuInfo]: ...
 
+    def session_vram(self) -> dict[str, int]:
+        """GPU memory in MB used by each session container right now: {container_id: MB}.
+        Containers using no GPU memory are left out."""
+
     def image_available(self, image: str) -> bool:
         """The environment's image is on this server (built or pulled)."""
 
@@ -94,3 +115,6 @@ class Backend(Protocol):
 
     def measure_workspace(self, container_id: str, path: str) -> int | None:
         """Size in MB of the workspace mounted in a running container. None if not measurable now."""
+
+    def endpoints(self, container_id: str) -> Endpoints | None:
+        """Desktop and Zenoh addresses of a session for the proxy. None if not known (yet)."""

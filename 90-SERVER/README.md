@@ -10,8 +10,9 @@
 | [`environments/`](environments) | Catalogue: one YAML per launchable environment |
 | [`images/sim-desktop/`](images/sim-desktop) | Session image: the demo image plus auto-opening the world, a Zenoh router with login and `~/workspace` |
 | [`compose.yaml`](compose.yaml), [`.env.example`](.env.example) | Deployment on the GPU server: orchestrator, reverse proxy (Traefik), TURN (coturn) |
-| [`monitoring/`](monitoring) | Prometheus configuration (compose profile `monitoring`) |
-| [`scripts/desktop-link.sh`](scripts/desktop-link.sh) | Prints a link to open a session's desktop (for testing without the platform) |
+| [`monitoring/`](monitoring) | Prometheus and Grafana (compose profile `monitoring`); the dashboard is made by `grafana/make_dashboard.py` |
+| [`node/`](node/README.md) | Deployment on an extra GPU machine: node agent, firewall, Tailscale; guide for whoever lends a PC |
+| [`scripts/`](scripts) | `desktop-link.sh` (open a desktop without the platform), `cloudflare-tunnel.sh` (Internet access), `node-setup.sh` / `add-node.sh` (extra GPU machines) |
 
 **For the web team:** start the orchestrator in mock mode (`SIM_BACKEND=mock`, see [`orchestrator/README.md`](orchestrator/README.md)) and develop against it without a GPU.
 
@@ -64,7 +65,9 @@ The key idea: **the server does not know about payments, plans or the UI. The we
 │        │  DB (sessions, usage)                                │
 │                                                               │
 │  Reverse proxy (443) ── checks session cookie ──> containers  │
-│  coturn (shared TURN) ── WebRTC video relay                   │
+│  coturn (shared TURN) ── WebRTC video relay (LAN)             │
+│  cloudflared (optional) ── tunnel to Cloudflare (Internet)    │
+│  Extra GPU machines (optional) ── node agent, Tailscale/LAN   │
 │  Zenoh router per session (port 41000+slot, user/password)    │
 │  Egress firewall: sessions cannot connect out                 │
 │  Prometheus + GPU exporter (monitoring)                       │
@@ -78,8 +81,10 @@ Components on the server:
 - **Reverse proxy** (Traefik): single HTTPS entry point, `https://<server>/`. The platform gets a single-use link with a short-lived token (`POST /sessions/{id}/access-token`); opening it sets a signed cookie that says which session the browser may reach. The proxy asks the orchestrator to check that cookie on every new request (forward auth) and sends the desktop's own random password itself, so the user never sees one. Routes are files the orchestrator writes for each session.
 - **coturn**: one shared TURN server for all sessions with time-limited credentials (Selkies makes them from a shared secret), instead of one TURN per container with 20 ports each. It may only relay to the session containers.
 - **Zenoh**: each session keeps its own router, published on port 41000+slot, now with a username and password per session. Users' nodes connect to it in Zenoh `client` mode with one environment variable, given by the API (`ros.zenoh_config_override`). A single shared Zenoh port with per-user access control is left for later (see section 12).
+- **Access from the Internet** (optional, compose profile `tunnel`): a Cloudflare Tunnel, an outgoing connection from the server, so no router port is opened. It publishes the desktops, the PoC web, Grafana and the Zenoh port of each slot under names of our own domain (`scripts/cloudflare-tunnel.sh`). A tunnel only carries HTTP(S) and TCP, not the WebRTC video, so the video goes through Cloudflare's TURN: the orchestrator asks Cloudflare for credentials for each session and revokes them at the end. Each session gets both TURN servers (ours for the LAN, Cloudflare's for the Internet) and WebRTC uses whichever works. ROS 2 users on the Internet run `cloudflared access tcp` on their machine (the API gives the command).
+- **Extra GPU machines** (optional): other PCs with a GPU run sessions too. Each runs a node agent (the orchestrator's code in agent mode, over its own Docker); the orchestrator here places each session on the machine with most RAM left where it fits, and the proxy forwards the desktop and Zenoh there. Machines elsewhere are reached over Tailscale (only the GPU machines are in it, users never), and their sessions' video goes through Cloudflare's TURN from that machine. Users see one server.
 - **Egress firewall**: host firewall rules (put in place by a small service) so session containers can only answer connections, never open their own to the Internet or the LAN.
-- **Monitoring**: Prometheus (reads the orchestrator's `/metrics`, including VRAM) and cAdvisor, optionally Grafana.
+- **Monitoring**: Prometheus (reads the orchestrator's `/metrics`, including VRAM per session), cAdvisor (each container), node-exporter (host) and Grafana with a ready-made dashboard (server, sessions, users).
 
 Technology choice for now: **Docker on a single machine**, not Kubernetes. It matches the "do not touch the host" constraint we had with Kasm. The API is designed so that the execution backend could later be swapped for k3s if more GPU machines are added, without changing the contract with the web platform.
 
@@ -180,7 +185,9 @@ The demo was for trusted people on a trusted network. The platform is not:
 - No way to become root in a session: the base image's `sudo-root` (root without password) is removed, the user leaves the `sudo` group, no setuid program is left; containers run with no capabilities, `no-new-privileges` and a process limit. Done (image `sim-desktop:0.4`).
 - Sessions share the Docker network `sim-sessions` with the proxy, so each desktop keeps its own random login (sent by the proxy) and each Zenoh router asks for its own password: a user cannot open another session's desktop or topics from inside theirs.
 - Sessions cannot connect out, neither to the Internet nor to the LAN (host firewall rules, service `egress`). Exceptions can be listed in `SIM_EGRESS_ALLOW` (e.g. a package mirror). DNS still resolves.
-- The TURN secret is in every session's environment (Selkies needs it to make credentials), so a user could make TURN credentials; coturn only relays to the sessions network and the server itself, never to the rest of the LAN.
+- The TURN secret is in every session's environment (Selkies' fallback when it has no TURN list), so a user could make TURN credentials; coturn only relays to the sessions network and the server itself, never to the rest of the LAN.
+- With Cloudflare's TURN, sessions may reach `turn.cloudflare.com` on its TURN ports (looked up every minute by the egress service), and the session's Cloudflare credentials are readable inside it. A user could relay UDP to the Internet through Cloudflare until the session ends (credentials revoked then). Cloudflare cannot limit where it relays to, unlike our coturn. Accepted for now; the alternative is opening the TURN ports of the router and not using Cloudflare's TURN.
+- Through the tunnel the browser sees Cloudflare's real certificate. Grafana is published with its own login; better put it behind Cloudflare Access (Zero Trust, free up to 50 users). The orchestrator API is not published.
 - Real TLS certificate on the proxy (Let's Encrypt or the university's). Today Traefik uses its own self-signed certificate: browsers warn once.
 - Pinned base image (by digest) and ROS apt source version. ROS packages are whatever is current when the image is built (the ROS repository keeps only the latest build), so the built image tag is the pin: rebuild on purpose, test, then bump the tag in `environments/`.
 - Orchestrator API reachable only from the platform's backend.
@@ -193,7 +200,7 @@ The demo was for trusted people on a trusted network. The platform is not:
 | Database | SQLite in a Docker volume. Enough for one server; the code uses SQLAlchemy, so PostgreSQL is a configuration change |
 | API | Prefix `/v1`, port 8000, bound to `127.0.0.1` by default; auth `Authorization: Bearer <SIM_API_TOKEN>` |
 | Ids | Sessions `ses_<12 hex>`, environments in kebab-case (`gazebo-diff-drive`), containers `sim-<session id>` with label `sim.managed=true` |
-| Ports | 443/tcp desktops (proxy); 3478/tcp+udp and 49160–49359/udp TURN; 41000+k/tcp Zenoh of slot k (8 slots by default); 8000 API, only to the platform |
+| Ports | 443/tcp desktops (proxy); 3478/tcp+udp and 49160–49359/udp TURN; 41000+k/tcp Zenoh of slot k (8 slots by default, through the proxy); 8000 API, only to the platform |
 | Capacity full | The platform chooses per request: `queue_if_full=true` queues (FIFO), otherwise 503 `no_capacity` |
 | Admission | Slot free, CPU and RAM budgets (host minus a reserve), and VRAM: free VRAM − 1 GB margin − estimates of sessions still starting ≥ estimate of the environment |
 | Resources per environment | Gazebo examples 3 CPUs / 4 GB, Unitree 4 CPUs / 6 GB (the demo used 4 / 8 GB, which only allows one session on a 16 GB host). Measured: a session uses 0.3–0.5 GB VRAM and 1.7–2.3 GB RAM, so RAM, not the GPU, limits how many sessions fit. Target host: 32 GB RAM (about 4–5 sessions with these caps; then the 16-thread CPU is the limit). With today's 16 GB, 2 at a time |
@@ -205,10 +212,13 @@ The demo was for trusted people on a trusted network. The platform is not:
 | Usage | `wall_minutes` = time running; `gpu_minutes` = same value for GPU environments (refined in phase 3) |
 | Idle | Checked every 15 s inside the session: connections to the desktop (nginx, 8080) coming from the proxy, which is the browser's WebSocket while the desktop is open, and to the Zenoh router from outside the container (the session's own nodes, such as the Gazebo bridge, do not count). `session.idle_warning` 5 min before the stop, `stop_reason: idle` at `idle_timeout_minutes`. Never decided without a fresh look (if the container cannot be inspected, the session is left alone). `connections` in the session shows who is connected |
 | Metering | `usage.tick` every 5 min (`SIM_USAGE_TICK_MINUTES`) with `wall_minutes` and `gpu_minutes` for the period; the last one when the session stops. Both values are sent, so the billing decision (open question 3) does not change the server |
-| Monitoring | `GET /metrics` (Prometheus format, no token, not reachable through the proxy): sessions by status, slots, CPU/RAM budgets, GPU memory and use, who is connected, simulator state, undelivered webhooks. Optional compose profile `monitoring`: Prometheus (127.0.0.1:9090) and cAdvisor (CPU/RAM of each session container) |
+| Monitoring | `GET /metrics` (Prometheus format, no token, not reachable through the proxy): sessions by status, slots, CPU/RAM budgets, GPU memory and use, who is connected, simulator state, undelivered webhooks. Optional compose profile `monitoring`: Prometheus (127.0.0.1:9090), cAdvisor (CPU/RAM of each session container), node-exporter (host) and Grafana (127.0.0.1:3000) with the "GPU server" dashboard |
 | Workspaces | One Docker volume per user (`sim-ws-<hash of user_id>`, labels `sim.workspace`, `sim.user_id`), created on the first session with `limits.persistent_workspace`, mounted at `~/workspace`. Only that folder persists: the rest of the desktop is the image's, so image updates never clash with old user files. New terminals source `~/workspace/install/setup.bash` if it exists (colcon). Size measured inside the session every 5 min and at stop. Quota is **soft**: `workspace.over_quota` once, nothing blocked or deleted (Docker volumes on ext4 have no hard quota). Volumes are never removed automatically, only with `DELETE /users/{id}/workspace`. Two sessions of the same user share the volume |
 | Catalogue | Still YAML files in `environments/` (data, versioned in git). `POST /environments/reload` reads them again without restarting; an invalid file leaves the previous catalogue. Each environment says whether its image is on the server (`available`); creating a session of a missing one answers 503 `environment_unavailable` instead of failing later |
-| Not yet | Headless jobs (optional), Zenoh over TLS, single shared Zenoh port, dashboards (Grafana), downloading a workspace from the platform |
+| Internet access | Cloudflare Tunnel (no router port open) + Cloudflare TURN for the video ($0.05/GB after 1,000 GB a month free; a desktop uses about 1–8 Mbit/s). Names `<prefix>desktop`, `<prefix>poc`, `<prefix>grafana`, `<prefix>ros-<k>` of our domain (prefix `sim-` by default, `gpu-` on our server). Verified from a phone on mobile data. TURN credentials per session, valid 48 h (Cloudflare's maximum: longer sessions would lose the video), revoked at stop. Zenoh through the tunnel as TCP: the user needs `cloudflared` (the Zenoh in ROS 2 Jazzy does support WebSocket, which would avoid it, but only unencrypted) |
+| Extra GPU machines | Node agent per machine (same image as the orchestrator, `SIM_*` settings, token), added with `PUT /v1/nodes/{name}` (`scripts/add-node.sh`). Placement: free slot, then the machine with most RAM left where CPU, RAM and VRAM fit (ties: this server). Zenoh always through this server's proxy (ports 41000+k), so endpoints do not change with the machine. Machines outside the LAN over Tailscale; remote sessions need Cloudflare TURN. A machine that does not answer keeps its sessions (not failed) and gets none new. Workspaces stay on the machine they were created on (no copying between machines yet). Tested with a second agent on the same PC |
+| Proof of concept | `91-WEB-POC`: a minimal web platform on this API (not the real one), to check the contract end to end |
+| Not yet | Headless jobs (optional), Zenoh over TLS, single shared Zenoh port, downloading a workspace from the platform, moving workspaces between GPU machines, host metrics of the extra machines in Grafana |
 
 ## 11. Open questions (to decide as a team)
 

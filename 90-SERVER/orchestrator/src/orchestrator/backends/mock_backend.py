@@ -8,12 +8,13 @@ import time
 import uuid
 
 from ..catalog import Environment
-from .base import ContainerState, GpuInfo, LaunchSpec, Probe
+from .base import ContainerState, Endpoints, GpuInfo, LaunchSpec, Probe
 
 
 class MockBackend:
-    def __init__(self, startup_s: float = 2.0, vram_total_mb: int = 12288):
+    def __init__(self, startup_s: float = 2.0, vram_total_mb: int = 12288, host: str = ""):
         self.startup_s = startup_s
+        self.host = host  # "": reached by container name (main server), else like a remote node
         self.vram_total_mb = vram_total_mb
         self._lock = threading.Lock()
         # container_id -> (session_id, started monotonic, vram estimate, state)
@@ -35,6 +36,7 @@ class MockBackend:
                 "desktop": True,
                 "ros": 0,
                 "volume": spec.workspace_volume,
+                "rtc_config": spec.rtc_config,
             }
         return cid
 
@@ -91,6 +93,15 @@ class MockBackend:
         with self._lock:
             return {cid: c["session_id"] for cid, c in self.containers.items()}
 
+    def endpoints(self, container_id: str) -> Endpoints | None:
+        with self._lock:
+            c = self.containers.get(container_id)
+        if not c:
+            return None
+        if self.host:
+            return Endpoints(f"http://{self.host}:32768", f"{self.host}:32769")
+        return Endpoints(f"http://sim-{c['session_id']}:8080", f"sim-{c['session_id']}:7447")
+
     def image_available(self, image: str) -> bool:
         return image not in self.missing_images
 
@@ -108,6 +119,14 @@ class MockBackend:
             if not c or c["state"] != "running" or not c.get("volume"):
                 return None
             return self.volumes[c["volume"]]["size_mb"]
+
+    def session_vram(self) -> dict[str, int]:
+        with self._lock:
+            return {
+                cid: c["vram"]
+                for cid, c in self.containers.items()
+                if c["state"] == "running" and c["vram"] and time.monotonic() - c["t0"] >= self.startup_s
+            }
 
     def gpus(self) -> list[GpuInfo]:
         # Running sessions use their estimate once ready; starting ones are counted by the orchestrator

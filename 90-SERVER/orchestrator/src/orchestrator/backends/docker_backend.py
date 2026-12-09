@@ -1,8 +1,12 @@
 """Runs each session as a Docker container on this machine (same idea as 99-CODE-DEMO/run.sh)."""
+import io
 import logging
+import os
+import re
+import tarfile
+import time
 
 import docker
-import time
 
 from docker.errors import APIError, ImageNotFound, NotFound
 from docker.types import DeviceRequest
@@ -12,10 +16,13 @@ from ..config import Settings
 from .base import (
     LABEL_ENV,
     LABEL_MANAGED,
+    LABEL_NODE,
     LABEL_SESSION,
     LABEL_USER,
     LABEL_WORKSPACE,
+    LOCAL_NODE,
     ContainerState,
+    Endpoints,
     GpuInfo,
     LaunchSpec,
     Probe,
@@ -23,6 +30,19 @@ from .base import (
 )
 
 log = logging.getLogger(__name__)
+
+RTC_CONFIG_PATH = "/tmp/rtc.json"
+
+
+def _tar_file(name: str, content: str, uid: int = 1000) -> bytes:
+    """One file owned by the desktop user and readable only by it, as put_archive wants it."""
+    data = content.encode()
+    info = tarfile.TarInfo(name)
+    info.size, info.mode, info.uid, info.gid, info.mtime = len(data), 0o600, uid, uid, int(time.time())
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tar:
+        tar.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
 
 # One look inside a session. Prints:
 #   alive|dead|none   the process in $P (passed by env, so this shell's own command line does not match)
@@ -54,20 +74,29 @@ class DockerBackend:
         self.s = settings
         self._nvml = _Nvml()
         self._images: dict[str, tuple[float, bool]] = {}  # image -> (checked at, present)
-        if not settings.turn_secret:
+        if settings.publish_host:
+            self._ensure_sessions_network()  # node agent: no compose stack creates it there
+        elif not settings.turn_secret:
             log.warning("SIM_TURN_SECRET is empty: desktops will have no TURN server and video may not connect")
+
+    def _ensure_sessions_network(self) -> None:
+        """Same network as the main server's compose.yaml: fixed bridge name for the egress rules."""
+        try:
+            self.client.networks.get(self.s.sessions_network)
+        except NotFound:
+            ipam = docker.types.IPAMConfig(pool_configs=[docker.types.IPAMPool(subnet="172.30.0.0/16")])
+            self.client.networks.create(self.s.sessions_network, driver="bridge", ipam=ipam, options={"com.docker.network.bridge.name": "sim-sessions0"})
+            log.info("created network %s", self.s.sessions_network)
 
     def start(self, spec: LaunchSpec) -> str:
         env = spec.environment
         rt = env.runtime
         s = self.s
         environment = {"TZ": s.timezone, **rt.env, **spec.extra_env}
-        ports: dict[str, int] = {}
+        ports: dict[str, tuple[str, None]] = {}
         network = None
 
         if rt.profile == "selkies":
-            p = spec.ports
-            assert p is not None, "selkies sessions need ports"
             zenoh_auth = (
                 f'transport/auth/usrpwd/user="{spec.zenoh_user}";'
                 f'transport/auth/usrpwd/password="{spec.zenoh_password}"'
@@ -80,12 +109,14 @@ class DockerBackend:
                     "SELKIES_ENABLE_BASIC_AUTH": "true",
                     "DISPLAY_SIZEW": str(s.desktop_width),
                     "DISPLAY_SIZEH": str(s.desktop_height),
-                    # Shared coturn: Selkies makes time-limited credentials from the secret
-                    # and does not start its own TURN server
+                    # TURN servers come in /tmp/rtc.json (ice.py, written below before the start).
+                    # Without the file Selkies falls back to the shared coturn with these. Either
+                    # way it does not start a TURN server of its own.
+                    "SELKIES_RTC_CONFIG_JSON": RTC_CONFIG_PATH,
                     "SELKIES_TURN_HOST": spec.public_host,
                     "SELKIES_TURN_PORT": str(s.turn_port),
                     "SELKIES_TURN_PROTOCOL": s.turn_protocol,
-                    "SELKIES_TURN_SHARED_SECRET": s.turn_secret,
+                    "SELKIES_TURN_SHARED_SECRET": s.turn_secret or "none",
                     # Zenoh: the session's router asks for this login, and the nodes inside use it
                     "SIM_ZENOH_USER": spec.zenoh_user,
                     "SIM_ZENOH_PASSWORD": spec.zenoh_password,
@@ -94,10 +125,13 @@ class DockerBackend:
             )
             if rt.world:
                 environment["SIM_WORLD"] = rt.world
-            ports = {"7447/tcp": p.zenoh}
             network = s.sessions_network
+            if s.publish_host:
+                # GPU node of another machine: the main server's proxy reaches the desktop and
+                # Zenoh on ports Docker picks, only on this address (e.g. the Tailscale one)
+                ports = {"8080/tcp": (s.publish_host, None), "7447/tcp": (s.publish_host, None)}
 
-        container = self.client.containers.run(
+        container = self.client.containers.create(
             rt.image,
             command=rt.command,
             name=container_name(spec.session_id),
@@ -107,6 +141,7 @@ class DockerBackend:
                 LABEL_SESSION: spec.session_id,
                 LABEL_USER: spec.user_id,
                 LABEL_ENV: env.id,
+                LABEL_NODE: s.node_name,
             },
             environment=environment,
             ports=ports,
@@ -124,6 +159,13 @@ class DockerBackend:
             # Selkies creates its gamepad devices here (it used to do it as root)
             tmpfs={"/dev/input": "mode=1777,size=64k"},
         )
+        try:
+            if rt.profile == "selkies" and spec.rtc_config:
+                container.put_archive(os.path.dirname(RTC_CONFIG_PATH), _tar_file(os.path.basename(RTC_CONFIG_PATH), spec.rtc_config))
+            container.start()
+        except Exception:
+            container.remove(force=True)
+            raise
         return container.id
 
     def state(self, container_id: str) -> ContainerState:
@@ -185,10 +227,31 @@ class DockerBackend:
 
     def managed_containers(self) -> dict[str, str]:
         found = self.client.containers.list(all=True, filters={"label": f"{LABEL_MANAGED}=true"})
-        return {c.id: c.labels.get(LABEL_SESSION, "") for c in found}
+        # Only this node's: on a shared Docker (tests) another node's containers are not orphans
+        return {c.id: c.labels.get(LABEL_SESSION, "") for c in found if c.labels.get(LABEL_NODE, LOCAL_NODE) == self.s.node_name}
+
+    def endpoints(self, container_id: str) -> Endpoints | None:
+        try:
+            c = self.client.containers.get(container_id)
+        except NotFound:
+            return None
+        if not self.s.publish_host:
+            name = c.name  # same Docker network as the proxy
+            return Endpoints(f"http://{name}:8080", f"{name}:7447")
+        published = (c.attrs.get("NetworkSettings") or {}).get("Ports") or {}
+        try:
+            desktop = published["8080/tcp"][0]["HostPort"]
+            zenoh = published["7447/tcp"][0]["HostPort"]
+        except (KeyError, IndexError, TypeError):
+            return None  # not started yet
+        return Endpoints(f"http://{self.s.publish_host}:{desktop}", f"{self.s.publish_host}:{zenoh}")
 
     def gpus(self) -> list[GpuInfo]:
         return self._nvml.gpus()
+
+    def session_vram(self) -> dict[str, int]:
+        mine = set(self.managed_containers())
+        return {cid: mb for cid, mb in self._nvml.vram_by_container().items() if cid in mine}
 
     def image_available(self, image: str) -> bool:
         checked = self._images.get(image)
@@ -230,6 +293,16 @@ class DockerBackend:
         return int(first[0]) if result.exit_code == 0 and first and first[0].isdigit() else None
 
 
+def _try(f):
+    try:
+        return f()
+    except Exception:
+        return None
+
+
+_CONTAINER_ID = re.compile(r"[0-9a-f]{64}")
+
+
 class _Nvml:
     """GPU state through NVML. Returns [] if there is no NVIDIA driver visible."""
 
@@ -260,6 +333,35 @@ class _Nvml:
                     vram_total_mb=mem.total // 2**20,
                     vram_free_mb=mem.free // 2**20,
                     utilization_pct=float(nv.nvmlDeviceGetUtilizationRates(h).gpu),
+                    temperature_c=_try(lambda: float(nv.nvmlDeviceGetTemperature(h, nv.NVML_TEMPERATURE_GPU))),
+                    power_w=_try(lambda: nv.nvmlDeviceGetPowerUsage(h) / 1000),
+                    power_limit_w=_try(lambda: nv.nvmlDeviceGetEnforcedPowerLimit(h) / 1000),
+                    encoder_pct=_try(lambda: float(nv.nvmlDeviceGetEncoderUtilization(h)[0])),
+                    decoder_pct=_try(lambda: float(nv.nvmlDeviceGetDecoderUtilization(h)[0])),
                 )
             )
+        return out
+
+    def vram_by_container(self) -> dict[str, int]:
+        """GPU memory per container, from the GPU's process list. NVML gives host PIDs, so this
+        needs the host's process table (pid: host in compose.yaml); without it, returns {}."""
+        if not self.ok:
+            return {}
+        nv = self.nv
+        per_pid: dict[int, int] = {}
+        for i in range(nv.nvmlDeviceGetCount()):
+            h = nv.nvmlDeviceGetHandleByIndex(i)
+            for getter in (nv.nvmlDeviceGetGraphicsRunningProcesses, nv.nvmlDeviceGetComputeRunningProcesses):
+                for p in _try(lambda: getter(h)) or []:
+                    if p.usedGpuMemory:
+                        per_pid[p.pid] = max(per_pid.get(p.pid, 0), p.usedGpuMemory)
+        out: dict[str, int] = {}
+        for pid, used in per_pid.items():
+            try:
+                with open(f"/proc/{pid}/cgroup") as f:
+                    m = _CONTAINER_ID.search(f.read())
+            except OSError:
+                continue
+            if m:
+                out[m.group(0)] = out.get(m.group(0), 0) + used // 2**20
         return out

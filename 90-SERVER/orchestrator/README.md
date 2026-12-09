@@ -12,8 +12,12 @@ Stack: Python 3.12, FastAPI, SQLAlchemy (SQLite), Docker SDK, NVML. It runs in a
 | `src/orchestrator/service.py` | Session lifecycle: admission control, launch, stop, expiry, queue, cleanup of orphan containers, watching Gazebo inside sessions |
 | `src/orchestrator/catalog.py` | Loads `../environments/*.yaml` |
 | `src/orchestrator/routes.py` | Writes the reverse proxy's routes (Traefik files): one per session, routed by cookie |
+| `src/orchestrator/ice.py` | TURN servers of each session (`/tmp/rtc.json` in the container): our coturn and, if configured, Cloudflare's, with credentials per session |
 | `src/orchestrator/tokens.py` | Desktop access tokens (JWT) and cookies, signed with HMAC-SHA256 |
 | `src/orchestrator/backends/docker_backend.py` | Real sessions: one container per session on the `sim-sessions` network, Zenoh port by slot, GPU through NVML |
+| `src/orchestrator/nodes.py` | GPU machines: this one (`local`) and the extra ones, with their state |
+| `src/orchestrator/backends/remote_backend.py` | Sessions on an extra GPU machine, through its node agent (HTTP) |
+| `src/orchestrator/agent.py` | Node agent: runs on each extra machine, the same Docker backend behind a token |
 | `src/orchestrator/backends/mock_backend.py` | Fake sessions, no Docker or GPU (tests, and for the web team) |
 | `src/orchestrator/db.py` | Tables: `sessions` and `events` (outbox for webhooks) |
 | `src/orchestrator/webhooks.py` | Sends events to the platform, signed with HMAC-SHA256, with retries |
@@ -91,7 +95,7 @@ Containers created by the orchestrator are named `sim-<session id>` and carry th
 | 443 | Every desktop, through the proxy | TCP |
 | 3478 | Shared TURN (video) | TCP and UDP |
 | 49160 … 49359 | TURN relay | UDP |
-| 41000 + k | Zenoh router of the session in slot `k` (0 … `SIM_SLOTS`-1), with login | TCP |
+| 41000 + k | Zenoh router of the session in slot `k` (0 … `SIM_SLOTS`-1), with login. The proxy listens and forwards to the session, on whichever GPU machine it runs | TCP |
 | 8000 | Orchestrator API (bound to 127.0.0.1 by default), only for the platform | TCP |
 
 The orchestrator writes the proxy's routes to the `routes` volume (`_base.yml` plus one `ses_<id>.yml` per session) and removes them when sessions stop. Session containers join the `sim-sessions` network (172.30.0.0/16, bridge `sim-sessions0`); coturn only relays there and to the server itself.
@@ -100,26 +104,83 @@ Sessions cannot open connections to the Internet or the LAN: the `egress` servic
 
 Each session container runs as `ubuntu` with no capabilities (`cap_drop: ALL`), `no-new-privileges`, at most `SIM_SESSION_PIDS_LIMIT` processes and threads (4096; a Gazebo session uses about 300) and no way to become root (see `images/sim-desktop/Dockerfile`).
 
+## Access from the Internet (Cloudflare)
+
+Optional: lets users outside the LAN in without opening router ports. Needs a domain whose DNS is on Cloudflare.
+
+1. Tunnel (once): `scripts/cloudflare-tunnel.sh example.com`. It logs in to Cloudflare (open the link it prints), creates the tunnel `sim-server`, writes `cloudflared/config.yml` (not in git) and adds the DNS names `sim-desktop`, `sim-poc`, `sim-grafana` and `sim-ros-0` … `sim-ros-7`. It prints the lines for `.env` (`SIM_DESKTOP_URL`, `SIM_ROS_TUNNEL_HOST`, `SIM_TUNNEL_UID`).
+2. Video: in the Cloudflare dashboard, Realtime → TURN Server → create a key. Put its id and API token in `.env` as `SIM_CF_TURN_KEY_ID` and `SIM_CF_TURN_KEY_TOKEN`.
+3. `docker compose --profile monitoring --profile tunnel up -d`.
+
+What changes:
+
+- Desktop links and `desktop.url` use `SIM_DESKTOP_URL` (`https://sim-desktop.example.com/`, real certificate from Cloudflare). Opening them from the LAN also goes through Cloudflare; the old `https://<server>/` keeps working on the LAN.
+- Each session's TURN list has our coturn (LAN) and Cloudflare's (Internet); WebRTC picks one that works. Without the key, outside users get the page but no video.
+- `ros.tunnel` in the session (API) has the command for the user's machine (`cloudflared access tcp --hostname sim-ros-<slot>.example.com --url 127.0.0.1:7447`) and the `ZENOH_CONFIG_OVERRIDE` to use with it.
+- The egress service lets sessions reach `turn.cloudflare.com` on ports 3478 (UDP/TCP) and 443 (TCP) only, and looks its addresses up again every minute.
+- Grafana: protect `sim-grafana` with Cloudflare Access (Zero Trust → Access → Applications) if it should not be open to anyone who has the password.
+
+## Extra GPU machines
+
+More PCs with a GPU can run sessions for this server. Users notice nothing: they still use this server's addresses (web, desktops, Zenoh ports), and the orchestrator puts each new session on the machine with the most RAM left among those where it fits. They can be on the same LAN or anywhere on the Internet.
+
+How it works:
+
+- Each extra machine runs the **node agent** (`node/compose.yaml`): the orchestrator's code in agent mode, driving that machine's Docker behind a token, plus the same egress firewall. The main server keeps the database, the queue, the routes and the events.
+- The **proxy** of this server forwards the desktop (HTTP) and Zenoh (TCP, port 41000+slot) to the session's container on its machine, where both are published only on the address the main server reaches it on.
+- **Video** of sessions on other machines goes through Cloudflare's TURN, straight from that machine (our coturn only relays inside this one). So extra machines need `SIM_CF_TURN_KEY_ID` set here, and their own upload carries their sessions' video.
+- **Reaching them**: same LAN, its LAN IP. Elsewhere, **Tailscale** between the GPU machines only (users never need it): the main server and each machine join your tailnet with the `tailscale` compose profile (tags `tag:gpu-main` and `tag:gpu-node`), and the agent listens on its Tailscale IP. Works behind NAT and CGNAT, no router ports.
+- A machine that stops answering keeps its sessions as they are (not taken for crashed) and gets no new ones; Grafana and `scripts/add-node.sh` show it as offline. When it is back, everything continues. A session whose time ends meanwhile is closed; its container is removed when the machine answers again.
+- A user's persistent workspace lives on the machine of their first session with it: their next sessions go to that machine.
+
+### Add one
+
+Step by step, for the PC's owner and for this server's owner: [`../node/README.md`](../node/README.md) (it can be sent as is). In short: the PC installs the NVIDIA driver, Docker and the NVIDIA Container Toolkit, runs `scripts/node-setup.sh <name>` (with a Tailscale key tagged `tag:gpu-node` if it is not on this network), and this server runs the `scripts/add-node.sh` line it prints.
+
+Lower `SIM_CPU_BUDGET` / `SIM_MEMORY_BUDGET_MB` in the machine's `node/.env` to leave room for its owner (defaults: all CPUs but 2, all RAM but 4 GB). After changing the session image, build it on every machine (`scripts/node-setup.sh` again).
+
+Tailscale access rules: [`../node/tailscale-policy.hujson`](../node/tailscale-policy.hujson). This server (`tag:gpu-main`) reaches only the agents (8001) and session ports (32768–60999) of the extra machines (`tag:gpu-node`), and they reach nothing: not this server, not each other, not your devices. No machine shares its LAN (no subnet routes) and Tailscale does not touch the hosts' DNS. Users' devices are not in the tailnet.
+
+Trust: whoever has root on an extra machine can see the sessions running there (screens, files of the workspaces stored there). Only add machines of people you trust with your users' sessions.
+
+Not covered yet: per-session CPU, RAM and network graphs only for sessions on the main server (cAdvisor runs here); the extra machines' own CPU/RAM/disk are not in Grafana (only what the orchestrator reports: budgets, sessions, GPU).
+
 ## Monitoring
 
 ```bash
-docker compose --profile monitoring up -d     # adds Prometheus and cAdvisor
+docker compose --profile monitoring up -d     # Prometheus, cAdvisor, node-exporter and Grafana
 ```
 
-Prometheus at <http://127.0.0.1:9090> (only from the server itself). It reads the orchestrator's `/metrics` and cAdvisor. Useful queries:
+**Grafana** at <http://127.0.0.1:3000> (user `admin`, password `SIM_GRAFANA_PASSWORD` in `.env`; `SIM_GRAFANA_BIND=0.0.0.0` opens it to the LAN). It opens on the **GPU server** dashboard:
+
+- **Server**: sessions running and queued, slots, GPU memory / temperature / power / use and video encoder, host CPU, RAM, disk and network.
+- **Sessions**: a table of running sessions (user, environment, desktop open, ROS clients, CPU, RAM, GPU memory, network), and each one's CPU, RAM, GPU memory and network over time.
+- **Users**: minutes used in the selected time range by user and by environment, total minutes by user, and CPU / RAM by user right now.
+
+The dashboard is generated by `monitoring/grafana/make_dashboard.py` (edit there, run it, Grafana reloads the JSON). Changes made in Grafana's UI are kept in its database but lost if the JSON is regenerated.
+
+Where the data comes from:
+
+| Source | What |
+|---|---|
+| Orchestrator `/metrics` | Sessions, slots, budgets, GPU (NVML: memory, use, temperature, power, encoder), GPU memory per session (NVML process list mapped to containers, hence `pid: host` on the orchestrator), minutes used per user and environment (`sim_usage_minutes_total`), who is connected |
+| cAdvisor | CPU, RAM and network of each container, with the session's labels (`container_label_sim_user_id`, `container_label_sim_session_id`) |
+| node-exporter | Host CPU, RAM, disk and network. On the host network but listening only on 172.31.0.1 (gateway of `sim-edge`), not on the LAN |
+
+Prometheus itself at <http://127.0.0.1:9090> (only from the server), keeps 30 days. Useful queries:
 
 | Query | What |
 |---|---|
 | `sim_sessions{status="running"}` | Sessions running |
 | `sim_gpu_memory_free_bytes / 2^20` | Free VRAM (MiB) |
-| `sim_memory_reserved_bytes / sim_memory_budget_bytes` | Share of the RAM budget in use |
-| `sim_session_desktop_connected` | Sessions with a browser on the desktop |
+| `sim_session_vram_bytes / 2^20` | VRAM of each session (MiB) |
+| `sum by (user_id) (increase(sim_usage_minutes_total[30d]))` | Minutes per user in the last 30 days |
 | `rate(container_cpu_usage_seconds_total{name=~"sim-ses_.*"}[1m])` | CPUs used by each session |
 | `container_memory_working_set_bytes{name=~"sim-ses_.*"} / 2^30` | RAM of each session (GiB) |
 
 ## Verified
 
-- 37 tests with the mock backend (lifecycle, slots, limits, queue, VRAM admission, expiry, crashes, orphan cleanup, usage, webhooks, simulator watch, database upgrade, access tokens and cookies, proxy routes, idle stop, usage ticks, metrics, workspaces, catalogue reload).
+- 44 tests with the mock backend (lifecycle, slots, limits, queue, VRAM admission, expiry, crashes, orphan cleanup, usage, webhooks, simulator watch, database upgrade, access tokens and cookies, proxy routes, idle stop, usage ticks, metrics, workspaces, catalogue reload, TURN lists with Cloudflare mocked, tunnel info, extra GPU machines through a real node agent).
 - End-to-end on the RTX 3060 server (2026-12-07), orchestrator started with `docker compose`:
   - `gazebo-diff-drive` session `running` about 17 s after `POST /sessions`. Desktop on `https://<server>:40000/` answers 401 without credentials and 200 with the returned ones.
   - The world opens by itself when the desktop starts (KDE autostart with `SIM_WORLD`), with the `ros_gz_bridge`. Gazebo renders on the GPU (real-time factor ~100 %).
@@ -159,6 +220,22 @@ Prometheus at <http://127.0.0.1:9090> (only from the server itself). It reads th
   - Inside a session: `sudo-root` gone, `su` refused, no setuid/setgid program left (`sudo` is the base image's fakeroot: says uid 0, can do nothing). `CapEff: 0`, `NoNewPrivs: 1`, `pids` limit 4096 (Gazebo session: 283).
   - Egress: `https://github.com` and the LAN router (192.168.10.1) unreachable; DNS, the proxy (same network) and TURN on the server reachable.
   - Gazebo starts, ROS 2 from outside lists `/clock /cmd_vel /odom`, Selkies' gamepad files are created (the base entrypoint needed root for them; patched). Desktop seen and used (keyboard, mouse) in Chrome through the proxy.
+
+- Monitoring and PoC web on the same server (2026-12-08):
+  - Grafana dashboard with two sessions (users `guillem` and `ana`): every query returns data; GPU memory per session 380 MiB (diff_drive) and 536 MiB (Go2), GPU at 54 °C / 48 W.
+  - PoC web (`91-WEB-POC`): login, environments and free resources, a `pro` session queued (16 GB host, not enough RAM) and started by itself when another one stopped, ROS settings, desktop link (303 then 401 on reuse), +15 min, stop. Webhooks received with a valid signature (`session.running`, `usage.tick`, `session.stopped`).
+
+- Extra GPU machines (2026-12-09), with a second node agent on this same PC (name `prueba`, published on the LAN IP, 8 CPUs / 8 GB budget):
+  - Added with `scripts/add-node.sh`; listed with its GPU. Two sessions: the first went to `local`, the second to `prueba` (more RAM left). The remote one only had Cloudflare's TURN.
+  - ROS 2 (`ros2 topic list` with the API's `ZENOH_CONFIG_OVERRIDE`) worked to both through the proxy's Zenoh ports 41000 and 41001. Desktop of the remote one opened through `gpu-desktop.<domain>` with video.
+  - Agent stopped: `prueba` OFFLINE with the reason, its session still `running`; agent started again: back online, nothing else to do. Grafana's queries show both machines and which session runs where.
+  - First try left the remote container behind at stop (the HTTP call gave up after 5 s while Docker takes up to 10 s): fixed with longer timeouts for start and stop, checked again.
+  - 44 tests, including a real agent driven over HTTP (placement, workspace pinned to its machine, machine down and back, disabling).
+- Access from the Internet (2026-12-09), tunnel `sim-server` with prefix `gpu-` on our domain:
+  - Tunnel up with 4 connections (Madrid). The PoC, desktop and Grafana names answer with Cloudflare's certificate; the PoC shows the `cloudflared access tcp` command for ROS 2.
+  - Desktop opened through `gpu-desktop.<domain>` from the LAN: signalling through Cloudflare, video through our coturn (1600×900).
+  - From a phone on mobile data (not the LAN): PoC → session → desktop with video. The session's side of the video went to Cloudflare's TURN (`turn.cloudflare.com:3478`); the egress rules let it through and still block other ports of that address and the rest of the Internet.
+  - TURN credentials made per session and revoked at stop. A session created before the key was set has only our coturn (no video from outside): sessions take the TURN list when they start.
 
 ## Measurements (RTX 3060, 16 GB RAM host)
 

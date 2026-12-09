@@ -26,3 +26,5 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# test_nodes.py talks to the node agent through TestClient, which ignores per-request timeouts
+filterwarnings = ["ignore:You should not use the 'timeout' argument with the TestClient"]
