@@ -16,3 +16,9 @@ scrape_configs:
       - source_labels: [name]
         regex: "sim-.*"
         action: keep
+
+  # Host CPU, RAM, disk and network (node-exporter on the host network, listening only on the
+  # gateway of the sim-edge network)
+  - job_name: node
+    static_configs:
+      - targets: ["172.31.0.1:9100"]
