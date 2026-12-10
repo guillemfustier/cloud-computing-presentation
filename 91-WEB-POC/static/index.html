@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot simulation (PoC)</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2433; --muted:#667085; --line:#e4e7ec; --accent:#2563eb; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1115; --card:#181b22; --text:#e6e8ec; --muted:#98a2b3; --line:#2a2f3a; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:14px 24px; border-bottom:1px solid var(--line); background:var(--card); }
+  header b { font-size:17px; }
+  main { max-width:980px; margin:24px auto; padding:0 16px; display:grid; grid-template-columns:minmax(0, 1fr); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; }
+  h2 { font-size:16px; margin:0 0 12px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .envs { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:10px; }
+  .env { border:1px solid var(--line); border-radius:8px; padding:12px; cursor:pointer; }
+  .env.sel { border-color:var(--accent); box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .env.off { opacity:.5; cursor:not-allowed; }
+  .env b { display:block; margin-bottom:4px; }
+  button { font:inherit; padding:8px 14px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--text); cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.danger { color:var(--bad); }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  input, select { font:inherit; padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--text); }
+  .pill { display:inline-block; padding:2px 9px; border-radius:99px; font-size:13px; font-weight:600; background:var(--line); }
+  .pill.running { background:color-mix(in srgb, var(--ok) 20%, transparent); color:var(--ok); }
+  .pill.queued, .pill.starting, .pill.pending { background:color-mix(in srgb, var(--warn) 20%, transparent); color:var(--warn); }
+  dl { display:grid; grid-template-columns:max-content 1fr; gap:4px 14px; margin:12px 0; }
+  dt { color:var(--muted); }
+  pre { background:var(--bg); border:1px solid var(--line); border-radius:7px; padding:10px; white-space:pre-wrap; word-break:break-all; font-size:12.5px; margin:8px 0; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  td { padding:5px 6px; border-top:1px solid var(--line); vertical-align:top; }
+  #error { color:var(--bad); min-height:1.2em; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <b>🤖 Robot simulation <span class="muted">— proof of concept</span></b>
+  <span class="row"><span id="who" class="muted"></span><button id="logout" class="hidden">Log out</button></span>
+</header>
+<main>
+  <section id="login" class="card hidden">
+    <h2>Who are you?</h2>
+    <p class="muted">No password in this PoC: any name works. The real platform has accounts.</p>
+    <form class="row" onsubmit="doLogin(event)">
+      <input id="name" placeholder="your name or email" required autofocus>
+      <button class="primary">Enter</button>
+    </form>
+  </section>
+
+  <section id="pick" class="card hidden">
+    <h2>Choose a simulation</h2>
+    <div id="envs" class="envs"></div>
+    <div class="row" style="margin-top:14px">
+      <select id="plan"></select>
+      <button id="start" class="primary" disabled onclick="startSession()">Start</button>
+      <span id="capacity" class="muted"></span>
+    </div>
+  </section>
+
+  <section id="session" class="card hidden">
+    <h2>Your session <span id="status" class="pill"></span></h2>
+    <dl id="facts"></dl>
+    <div class="row">
+      <button id="open" class="primary" onclick="openDesktop()">Open desktop</button>
+      <button onclick="extend()">+15 min</button>
+      <button class="danger" onclick="stopSession()">Stop</button>
+    </div>
+    <div id="rosbox" class="hidden">
+      <p class="muted" style="margin:14px 0 0">ROS 2 from your own computer (Jazzy with <code>ros-jazzy-rmw-zenoh-cpp</code>):</p>
+      <pre id="ros"></pre>
+      <button onclick="copyRos()">Copy</button>
+    </div>
+  </section>
+
+  <p id="error"></p>
+
+  <section id="eventsbox" class="card hidden">
+    <h2>Messages from the server <span class="muted">(webhooks)</span></h2>
+    <table id="events"></table>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let selected = null, current = null, plans = {};
+
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.detail || r.statusText), { status: r.status });
+  return data;
+}
+function show(id, on) { $(id).classList.toggle("hidden", !on); }
+function err(e) { $("error").textContent = e ? (e.message || e) : ""; }
+const time = (iso) => iso ? new Date(iso).toLocaleTimeString() : "—";
+
+async function boot() {
+  try {
+    const me = await api("GET", "/api/me");
+    plans = me.plans;
+    $("who").textContent = me.user;
+    show("logout", true); show("login", false);
+    $("plan").innerHTML = Object.entries(plans).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+    await loadEnvs();
+    refresh();
+    setInterval(refresh, 3000);
+  } catch (e) {
+    if (e.status === 401) { show("login", true); return; }
+    err(e);
+  }
+}
+
+async function doLogin(ev) {
+  ev.preventDefault(); err();
+  try { await api("POST", "/api/login", { user: $("name").value }); location.reload(); } catch (e) { err(e); }
+}
+$("logout").onclick = async () => { await api("POST", "/api/logout"); location.reload(); };
+
+async function loadEnvs() {
+  const { environments, capacity } = await api("GET", "/api/environments");
+  $("envs").innerHTML = "";
+  for (const e of environments) {
+    const d = document.createElement("div");
+    d.className = "env" + (e.available ? "" : " off");
+    d.innerHTML = `<b></b><span class="muted"></span><div class="muted" style="margin-top:6px">${e.resources.cpus} CPU · ${(e.resources.memory_mb / 1024).toFixed(0)} GB RAM · ${e.resources.vram_mb} MB GPU</div>`;
+    d.querySelector("b").textContent = e.name;
+    d.querySelector("span").textContent = e.description || "";
+    if (e.available) d.onclick = () => { selected = e.id; document.querySelectorAll(".env").forEach((x) => x.classList.remove("sel")); d.classList.add("sel"); $("start").disabled = false; };
+    $("envs").appendChild(d);
+  }
+  const gpu = capacity.gpus[0];
+  $("capacity").textContent = `Free now: ${capacity.slots_free} of ${capacity.slots_total} places · ${(capacity.memory_free_mb / 1024).toFixed(1)} GB RAM`
+    + (gpu ? ` · ${(gpu.vram_free_mb / 1024).toFixed(1)} GB GPU` : "")
+    + (capacity.sessions_queued ? ` · ${capacity.sessions_queued} waiting` : "")
+    + ". If it does not fit, your session waits in a queue.";
+}
+
+async function refresh() {
+  try {
+    const { session, workspace } = await api("GET", "/api/session");
+    current = session;
+    show("pick", !session); show("session", !!session);
+    if (session) renderSession(session, workspace);
+    const { events } = await api("GET", "/api/events");
+    show("eventsbox", events.length > 0);
+    $("events").innerHTML = events.map((e) => `<tr><td>${time(e.occurred_at)}</td><td><b>${e.type}</b></td><td class="muted">${describe(e)}</td></tr>`).join("");
+  } catch (e) { if (e.status !== 401) err(e); }
+}
+
+function describe(e) {
+  switch (e.type) {
+    case "session.running": return "Your simulation is ready.";
+    case "session.expiring": return `Time is almost up (ends ${time(e.stops_at)}).`;
+    case "session.idle_warning": return `Nobody connected: it will stop at ${time(e.stops_at)} unless you open it.`;
+    case "session.stopped": return `Stopped (${e.stop_reason}). Used ${e.usage ? e.usage.wall_minutes.toFixed(1) : "?"} min.`;
+    case "session.failed": return "It could not start: " + (e.error || "");
+    case "session.simulator_down": return "The simulator stopped inside your session.";
+    case "session.simulator_up": return "The simulator runs again.";
+    case "workspace.over_quota": return `Your saved files use ${e.workspace?.size_mb} MB, more than your plan's quota.`;
+    case "usage.tick": return `+${e.usage ? e.usage.wall_minutes.toFixed(1) : "?"} min (billing)`;
+    default: return "";
+  }
+}
+
+function renderSession(s, ws) {
+  $("status").textContent = s.status; $("status").className = "pill " + s.status;
+  const rows = [
+    ["Simulation", s.environment_id],
+    ["Plan", s.metadata.plan || "—"],
+    s.queue_position ? ["Queue position", s.queue_position] : null,
+    ["Started", time(s.started_at)],
+    ["Ends at", time(s.expires_at)],
+    s.simulator ? ["Simulator", s.simulator.state] : null,
+    s.connections ? ["Connected", `${s.connections.desktop ? "desktop" : "no desktop"} · ${s.connections.ros} ROS client(s)`] : null,
+    s.limits.persistent_workspace ? ["Saved files", ws ? `${ws.size_mb ?? "?"} MB of ${s.limits.workspace_quota_mb} MB (~/workspace)` : "~/workspace"] : ["Saved files", "not in this plan"],
+  ].filter(Boolean);
+  $("facts").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd style="margin:0">${String(v).replace(/</g, "&lt;")}</dd>`).join("");
+  $("open").disabled = s.status !== "running";
+  show("rosbox", !!s.ros && s.status === "running");
+  if (s.ros) {
+    const env = (o) => `export RMW_IMPLEMENTATION=rmw_zenoh_cpp\nexport ZENOH_CONFIG_OVERRIDE='${o}'\nros2 topic list`;
+    const t = s.ros.tunnel;
+    $("ros").textContent = !t ? env(s.ros.zenoh_config_override)
+      : `# Same network as the server (LAN / Tailscale):\n${env(s.ros.zenoh_config_override)}\n\n`
+      + `# From the Internet: install cloudflared, keep this running in one terminal\n${t.command}\n`
+      + `# and in another:\n${env(t.zenoh_config_override)}`;
+  }
+}
+
+async function startSession() {
+  err(); $("start").disabled = true;
+  try { await api("POST", "/api/session", { environment_id: selected, plan: $("plan").value }); await refresh(); }
+  catch (e) { err(e); $("start").disabled = false; }
+}
+async function openDesktop() {
+  err();
+  const tab = window.open("about:blank", "_blank");  // opened now so the browser does not block it
+  try { const { url } = await api("POST", "/api/session/desktop"); tab.location = url; }
+  catch (e) { tab.close(); err(e); }
+}
+async function extend() { err(); try { await api("POST", "/api/session/extend"); refresh(); } catch (e) { err(e); } }
+async function stopSession() {
+  if (!confirm("Stop the simulation?")) return;
+  err(); try { await api("DELETE", "/api/session"); refresh(); } catch (e) { err(e); }
+}
+function copyRos() { navigator.clipboard.writeText($("ros").textContent); }
+boot();
+</script>
+</body>
+</html>

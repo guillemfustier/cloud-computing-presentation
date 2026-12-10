@@ -1,0 +1,20 @@
+# VRAM is an estimate for admission control: measure it with nvidia-smi and adjust.
+id: unitree-g1-table
+name: "Unitree G1: table"
+description: "Unitree G1 humanoid (29 joints) anchored in front of a table. Position command per joint on /g1/cmd/<joint>."
+kind: desktop
+tags: [gazebo, ros2-jazzy, humanoid, unitree]
+resources: {cpus: 4, memory_mb: 6144, vram_mb: 1200}
+ros:
+  distro: jazzy
+  topics:
+    - {name: /clock, type: rosgraph_msgs/msg/Clock, direction: out}
+    - {name: /g1/joint_states, type: sensor_msgs/msg/JointState, direction: out}
+    - {name: /g1/camara, type: sensor_msgs/msg/Image, direction: out}
+    - {name: /g1/camara/camera_info, type: sensor_msgs/msg/CameraInfo, direction: out}
+    - {name: "/g1/cmd/<joint>", type: std_msgs/msg/Float64, direction: in}
+runtime:
+  image: sim-desktop:0.4
+  profile: selkies
+  gpu: true
+  world: g1_mesa

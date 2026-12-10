@@ -1,0 +1,24 @@
+# VRAM is an estimate for admission control. Measured 2026-12-07 on the RTX 3060: gz sim server 146 + gui 347 MiB; whole session ~2.3 GB RAM, ~1.8 CPUs.
+id: unitree-go2-park
+name: "Unitree Go2: park"
+description: "Unitree Go2 quadruped in a 16 x 16 m park with IMU, LiDAR and camera."
+kind: desktop
+tags: [gazebo, ros2-jazzy, quadruped, unitree]
+resources: {cpus: 4, memory_mb: 6144, vram_mb: 800}
+ros:
+  distro: jazzy
+  topics:
+    - {name: /clock, type: rosgraph_msgs/msg/Clock, direction: out}
+    - {name: /go2/cmd_vel, type: geometry_msgs/msg/Twist, direction: in}
+    - {name: "/go2/cmd/<joint>", type: std_msgs/msg/Float64, direction: in}
+    - {name: /go2/odom, type: nav_msgs/msg/Odometry, direction: out}
+    - {name: /go2/joint_states, type: sensor_msgs/msg/JointState, direction: out}
+    - {name: /go2/imu, type: sensor_msgs/msg/Imu, direction: out}
+    - {name: /go2/scan, type: sensor_msgs/msg/LaserScan, direction: out}
+    - {name: /go2/points, type: sensor_msgs/msg/PointCloud2, direction: out}
+    - {name: /go2/camara, type: sensor_msgs/msg/Image, direction: out}
+runtime:
+  image: sim-desktop:0.4
+  profile: selkies
+  gpu: true
+  world: go2_parque

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Simulation world
+Exec=/usr/local/bin/sim-autostart
+X-KDE-autostart-phase=2
+Terminal=false

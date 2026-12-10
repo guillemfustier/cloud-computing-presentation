@@ -1,0 +1,24 @@
+# Prometheus of the GPU server (compose profile "monitoring").
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  # Sessions, slots, budgets, GPU memory and use, who is connected (orchestrator /metrics)
+  - job_name: orchestrator
+    static_configs:
+      - targets: ["sim-orchestrator:8000"]
+
+  # CPU, RAM and network of every container; sessions are the ones named sim-ses_*
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["sim-cadvisor:8080"]
+    metric_relabel_configs:
+      - source_labels: [name]
+        regex: "sim-.*"
+        action: keep
+
+  # Host CPU, RAM, disk and network (node-exporter on the host network, listening only on the
+  # gateway of the sim-edge network)
+  - job_name: node
+    static_configs:
+      - targets: ["172.31.0.1:9100"]

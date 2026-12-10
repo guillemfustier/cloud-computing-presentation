@@ -1,0 +1,250 @@
+# GPU server: orchestrator, reverse proxy for the desktops, shared TURN server and the firewall
+# that keeps sessions from connecting out.
+#   cp .env.example .env    # and edit it
+#   docker compose up -d --build
+#
+# Open to users: 443/tcp (desktops), 3478/tcp+udp and 49160-49359/udp (TURN, video),
+# 41000-41007/tcp (Zenoh, one per session slot, through the proxy). Port 8000 (orchestrator API) only to the
+# platform's backend: the orchestrator controls the host's Docker, which is root-equivalent.
+# From the Internet without opening any of these: profile "tunnel" (Cloudflare), see below.
+services:
+  orchestrator:
+    build: ./orchestrator
+    image: sim-orchestrator:0.5
+    container_name: sim-orchestrator
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SIM_ROUTES_DIR: /routes
+      SIM_INTERNAL_URL: http://sim-orchestrator:8000
+      SIM_SESSIONS_NETWORK: sim-sessions
+    ports:
+      - "${SIM_API_BIND:-127.0.0.1}:${SIM_API_PORT:-8000}:8000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./environments:/app/environments:ro
+      - orchestrator-data:/app/data
+      - routes:/routes
+    networks: [edge]
+    # Host process table: NVML gives the host PIDs using the GPU, mapped here to sessions
+    pid: host
+    # Only to read GPU memory and load through NVML (no rendering happens here)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [utility]
+
+  # Single HTTPS entry for every desktop. Routes are files written by the orchestrator.
+  proxy:
+    image: traefik:v3.3
+    container_name: sim-proxy
+    restart: unless-stopped
+    command:
+      - --providers.file.directory=/routes
+      - --providers.file.watch=true
+      - --entrypoints.websecure.address=:443
+      # Zenoh (ROS 2) of session slot k on 41000+k, forwarded to the session on any GPU node.
+      # One line per slot: keep in step with SIM_SLOTS (8).
+      - --entrypoints.zenoh-0.address=:41000
+      - --entrypoints.zenoh-1.address=:41001
+      - --entrypoints.zenoh-2.address=:41002
+      - --entrypoints.zenoh-3.address=:41003
+      - --entrypoints.zenoh-4.address=:41004
+      - --entrypoints.zenoh-5.address=:41005
+      - --entrypoints.zenoh-6.address=:41006
+      - --entrypoints.zenoh-7.address=:41007
+      - --log.level=INFO
+      # One line per request (router, status, path): docker logs sim-proxy
+      - --accesslog=true
+      - --accesslog.fields.headers.defaultmode=drop
+    ports:
+      - "${SIM_HTTPS_BIND:-0.0.0.0}:${SIM_HTTPS_PORT:-443}:443"
+      - "${SIM_ZENOH_BIND:-0.0.0.0}:41000-41007:41000-41007"
+    volumes:
+      - routes:/routes:ro
+    networks: [edge, sessions]
+    depends_on: [orchestrator]
+
+  # Shared TURN server for the WebRTC video of all desktops. Credentials are time-limited and
+  # made from SIM_TURN_SECRET (Selkies does it inside each session). It may only relay to the
+  # session containers and to this server, not to the rest of the network.
+  turn:
+    image: coturn/coturn:4.6
+    container_name: sim-turn
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - -n
+      - --log-file=stdout
+      - --listening-port=${SIM_TURN_PORT:-3478}
+      - --use-auth-secret
+      - --static-auth-secret=${SIM_TURN_SECRET:?set SIM_TURN_SECRET in .env}
+      - --realm=sim
+      - --min-port=49160
+      - --max-port=49359
+      - --fingerprint
+      - --no-cli
+      - --no-multicast-peers
+      - --denied-peer-ip=0.0.0.0-255.255.255.255
+      - --allowed-peer-ip=172.30.0.0-172.30.255.255
+      - --allowed-peer-ip=${SIM_PUBLIC_HOST}
+
+  # Sessions may not open connections to the Internet or the LAN (only answer the proxy, Zenoh
+  # and TURN). Firewall rules on the host for the sessions bridge; see egress/egress.sh.
+  egress:
+    build: ./egress
+    image: sim-egress:0.2
+    container_name: sim-egress
+    restart: unless-stopped
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW]
+    environment:
+      SIM_SESSIONS_BRIDGE: sim-sessions0
+      SIM_EGRESS_ALLOW: ${SIM_EGRESS_ALLOW:-}
+      # Cloudflare's TURN, only when it is configured (ports 3478 and 443 of these hosts)
+      SIM_EGRESS_TURN_HOSTS: ${SIM_CF_TURN_KEY_ID:+turn.cloudflare.com}
+
+  # --- Access from the Internet (optional): docker compose --profile tunnel up -d --------------
+  # Cloudflare Tunnel: an outgoing connection to Cloudflare, no router port open. Publishes the
+  # desktops, the PoC web, Grafana and the Zenoh of each slot under the names set up by
+  # scripts/cloudflare-tunnel.sh (cloudflared/config.yml). Video goes through Cloudflare's TURN
+  # (SIM_CF_TURN_KEY_ID / SIM_CF_TURN_KEY_TOKEN), which a tunnel cannot carry.
+  tunnel:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2026.12.0
+    container_name: sim-tunnel
+    restart: unless-stopped
+    user: "${SIM_TUNNEL_UID:-1000}"   # owner of cloudflared/ (the credentials are mode 600)
+    command: [tunnel, --no-autoupdate, --config, /etc/cloudflared/config.yml, --metrics, "0.0.0.0:2000", run]
+    volumes:
+      # Only what running needs: not cert.pem (the account login, used for setup only)
+      - ./cloudflared/config.yml:/etc/cloudflared/config.yml:ro
+      - ./cloudflared/sim-server.json:/etc/cloudflared/sim-server.json:ro
+    networks: [edge]
+    depends_on: [proxy]
+
+  # --- Extra GPU machines outside this network (optional): --profile tailscale --------------
+  # Joins this server to your Tailscale network (tailnet) so it reaches the node agents of
+  # machines elsewhere. Users never need Tailscale: only the GPU machines are in it. Not needed
+  # for machines on the same LAN. Key: Tailscale admin > Settings > Keys, tag tag:gpu-main; access
+  # rules in node/tailscale-policy.hujson (this server reaches the nodes, they reach nothing).
+  tailscale:
+    profiles: [tailscale]
+    image: tailscale/tailscale:v1.104.7
+    container_name: sim-tailscale
+    restart: unless-stopped
+    network_mode: host  # tailscale0 on the host: the proxy and the orchestrator reach 100.x
+    cap_add: [NET_ADMIN, NET_RAW]
+    devices: [/dev/net/tun]
+    environment:
+      TS_AUTHKEY: ${SIM_TAILSCALE_AUTHKEY:-}
+      TS_HOSTNAME: gpu-main
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+      # Only this machine joins: no subnet routes (the LAN is not shared) and the host's DNS is left alone
+      TS_ACCEPT_DNS: "false"
+      TS_EXTRA_ARGS: --advertise-tags=tag:gpu-main
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+
+  # --- Monitoring (optional): docker compose --profile monitoring up -d -----------------------
+  # Prometheus at http://127.0.0.1:9090 (this machine only). Example queries:
+  #   sim_sessions{status="running"}            sim_gpu_memory_free_bytes
+  #   rate(container_cpu_usage_seconds_total{name=~"sim-ses_.*"}[1m])
+  #   container_memory_working_set_bytes{name=~"sim-ses_.*"}
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v2.55.1
+    container_name: sim-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks: [edge]
+
+  # Host CPU, RAM, disk and network. On the host network to see its interfaces, but listening
+  # only on the sim-edge gateway, so not reachable from the LAN.
+  node-exporter:
+    profiles: [monitoring]
+    image: prom/node-exporter:v1.8.2
+    container_name: sim-node-exporter
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    command:
+      - --path.rootfs=/host
+      - --web.listen-address=172.31.0.1:9100
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($$|/)
+    volumes:
+      - /:/host:ro,rslave
+    depends_on: [prometheus]
+
+  # Dashboards at http://127.0.0.1:3000 (user admin, password SIM_GRAFANA_PASSWORD). The
+  # "GPU server" dashboard comes from monitoring/grafana/dashboards.
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:11.4.0
+    container_name: sim-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${SIM_GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/sim-server.json
+    ports:
+      - "${SIM_GRAFANA_BIND:-127.0.0.1}:3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks: [edge]
+    depends_on: [prometheus]
+
+  # Per-container CPU, RAM and network (read-only view of the host)
+  cadvisor:
+    profiles: [monitoring]
+    image: ghcr.io/google/cadvisor:0.55.1
+    container_name: sim-cadvisor
+    restart: unless-stopped
+    privileged: true
+    devices: [/dev/kmsg]
+    command: [--docker_only=true, --housekeeping_interval=15s]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    networks: [edge]
+
+networks:
+  # Proxy <-> orchestrator (and monitoring)
+  edge:
+    name: sim-edge
+    ipam:
+      config:
+        - subnet: 172.31.0.0/24   # fixed: node-exporter listens on its gateway, 172.31.0.1
+  # Proxy <-> session containers (the orchestrator attaches each session to it)
+  sessions:
+    name: sim-sessions
+    driver_opts:
+      com.docker.network.bridge.name: sim-sessions0   # fixed name for the egress rules
+    ipam:
+      config:
+        - subnet: 172.30.0.0/16
+
+volumes:
+  tailscale-state:
+  orchestrator-data:
+  routes:
+  prometheus-data:
+  grafana-data:
