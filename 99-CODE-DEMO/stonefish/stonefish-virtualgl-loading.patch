@@ -1,0 +1,16 @@
+diff --git a/Library/src/core/GraphicalSimulationApp.cpp b/Library/src/core/GraphicalSimulationApp.cpp
+index fa750ec..eced4fa 100644
+--- a/Library/src/core/GraphicalSimulationApp.cpp
++++ b/Library/src/core/GraphicalSimulationApp.cpp
+@@ -1053,6 +1053,11 @@ void GraphicalSimulationApp::CleanUp()
+ 
+ int GraphicalSimulationApp::RenderLoadingScreen(void* data)
+ {
++    //Under VirtualGL, drawing from this thread while the main one loads the scene crashes at random:
++    //two contexts on the same window. No loading screen then (vglrun sets VGL_ISACTIVE).
++    if(getenv("VGL_ISACTIVE") != nullptr)
++        return 0;
++
+     //Get application
+     GraphicalSimulationApp& app = static_cast<GraphicalSimulationThreadData*>(data)->app;
+     

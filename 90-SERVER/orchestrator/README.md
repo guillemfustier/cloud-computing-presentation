@@ -47,11 +47,11 @@ Interactive docs: <http://127.0.0.1:8000/docs>.
 
 ## Run it for real
 
-1. Build the session image (once, a few minutes, about 16 GB):
+1. Build the session image (once, a few minutes, about 18 GB; it compiles Stonefish):
 
    ```bash
    docker build -t selkies-ros 99-CODE-DEMO
-   docker build -t sim-desktop:0.4 90-SERVER/images/sim-desktop
+   docker build -t sim-desktop:0.5 90-SERVER/images/sim-desktop
    ```
 
 2. Configure and start:

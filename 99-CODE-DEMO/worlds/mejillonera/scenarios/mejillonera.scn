@@ -1,0 +1,717 @@
+<?xml version="1.0"?>
+<scenario>
+    <!-- Mejillonera: 6 filas de 12 postes (2 m entre filas, 1 m entre postes), 15 cajas de plástico, 10 barriles (de pie y tumbados) y la caja negra.
+         Agua de 5.5 m: superficie z=0, fondo arenoso z=5.5 (NED, z hacia abajo). Postes de 5 m apoyados en el fondo.
+         Origen = spawn del ROV (bluerov.scn), mirando a lo largo de las filas (+x). -->
+    <environment>
+        <ned latitude="39.9944" longitude="-0.0741" />
+        <ocean>
+            <water density="1025.0" jerlov="0.2"/>
+        </ocean>
+        <atmosphere>
+            <sun azimuth="-108.0" elevation="50.0" />
+        </atmosphere>
+    </environment>
+
+    <!-- Materiales Wood/Sand/Plastic: en bluerov_mejillonera.scn (Stonefish ignora <materials> de los incluidos) -->
+
+    <looks>
+        <look name="poste" gray="1.0" roughness="0.9" metalness="0.0" texture="mejillonera/poste.png"/>
+        <look name="fondo" gray="1.0" roughness="1.0" metalness="0.0" texture="mejillonera/fondo.png"/>
+        <look name="caja" gray="1.0" roughness="0.6" metalness="0.0" texture="escena_foto/caja.png"/>
+    </looks>
+
+    <!-- Fondo: malla visual con relieve de 0.3 m centrada en z=5.5; colisión = losa plana con la cara superior en z=5.5 -->
+    <static name="fondo" type="model">
+        <physical><mesh filename="mejillonera/fondo_phy.obj" scale="1.0"/><origin xyz="0 0 -0.15" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/fondo.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Sand"/><look name="fondo" uv_mode="0"/>
+        <world_transform xyz="5.0 -3.0 5.65" rpy="0 0 0"/>
+    </static>
+
+    <!-- Postes (colisión: cilindro r=0.28 m) y cajas (colisión: caja 0.47x0.70x0.28 m) -->
+    <static name="poste_0_0" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="0.893 2.874 5.5" rpy="0 0 -5.166"/>
+    </static>
+
+    <static name="poste_0_1" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="1.893 2.874 5.5" rpy="0 0 -4.520"/>
+    </static>
+
+    <static name="poste_0_2" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="2.893 2.874 5.5" rpy="0 0 -3.875"/>
+    </static>
+
+    <static name="poste_0_3" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="3.893 2.874 5.5" rpy="0 0 -3.229"/>
+    </static>
+
+    <static name="poste_0_4" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="4.893 2.874 5.5" rpy="0 0 -2.583"/>
+    </static>
+
+    <static name="poste_0_5" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="5.893 2.874 5.5" rpy="0 0 -1.937"/>
+    </static>
+
+    <static name="poste_0_6" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="6.893 2.874 5.5" rpy="0 0 -1.292"/>
+    </static>
+
+    <static name="poste_0_7" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="7.893 2.874 5.5" rpy="0 0 -0.646"/>
+    </static>
+
+    <static name="poste_0_8" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="8.893 2.874 5.5" rpy="0 0 0.000"/>
+    </static>
+
+    <static name="poste_0_9" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="9.893 2.874 5.5" rpy="0 0 0.646"/>
+    </static>
+
+    <static name="poste_0_10" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="10.893 2.874 5.5" rpy="0 0 1.292"/>
+    </static>
+
+    <static name="poste_0_11" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="11.893 2.874 5.5" rpy="0 0 1.937"/>
+    </static>
+
+    <static name="poste_1_0" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="0.893 0.874 5.5" rpy="0 0 0.000"/>
+    </static>
+
+    <static name="poste_1_1" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="1.893 0.874 5.5" rpy="0 0 0.646"/>
+    </static>
+
+    <static name="poste_1_2" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="2.893 0.874 5.5" rpy="0 0 1.292"/>
+    </static>
+
+    <static name="poste_1_3" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="3.893 0.874 5.5" rpy="0 0 1.937"/>
+    </static>
+
+    <static name="poste_1_4" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="4.893 0.874 5.5" rpy="0 0 2.583"/>
+    </static>
+
+    <static name="poste_1_5" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="5.893 0.874 5.5" rpy="0 0 3.229"/>
+    </static>
+
+    <static name="poste_1_6" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="6.893 0.874 5.5" rpy="0 0 3.875"/>
+    </static>
+
+    <static name="poste_1_7" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="7.893 0.874 5.5" rpy="0 0 4.520"/>
+    </static>
+
+    <static name="poste_1_8" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="8.893 0.874 5.5" rpy="0 0 5.166"/>
+    </static>
+
+    <static name="poste_1_9" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="9.893 0.874 5.5" rpy="0 0 5.812"/>
+    </static>
+
+    <static name="poste_1_10" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="10.893 0.874 5.5" rpy="0 0 6.458"/>
+    </static>
+
+    <static name="poste_1_11" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="11.893 0.874 5.5" rpy="0 0 7.103"/>
+    </static>
+
+    <static name="poste_2_0" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="0.893 -1.126 5.5" rpy="0 0 5.166"/>
+    </static>
+
+    <static name="poste_2_1" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="1.893 -1.126 5.5" rpy="0 0 5.812"/>
+    </static>
+
+    <static name="poste_2_2" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="2.893 -1.126 5.5" rpy="0 0 6.458"/>
+    </static>
+
+    <static name="poste_2_3" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="3.893 -1.126 5.5" rpy="0 0 7.103"/>
+    </static>
+
+    <static name="poste_2_4" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="4.893 -1.126 5.5" rpy="0 0 7.749"/>
+    </static>
+
+    <static name="poste_2_5" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="5.893 -1.126 5.5" rpy="0 0 8.395"/>
+    </static>
+
+    <static name="poste_2_6" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="6.893 -1.126 5.5" rpy="0 0 9.041"/>
+    </static>
+
+    <static name="poste_2_7" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="7.893 -1.126 5.5" rpy="0 0 9.687"/>
+    </static>
+
+    <static name="poste_2_8" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="8.893 -1.126 5.5" rpy="0 0 10.332"/>
+    </static>
+
+    <static name="poste_2_9" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="9.893 -1.126 5.5" rpy="0 0 10.978"/>
+    </static>
+
+    <static name="poste_2_10" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="10.893 -1.126 5.5" rpy="0 0 11.624"/>
+    </static>
+
+    <static name="poste_2_11" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="11.893 -1.126 5.5" rpy="0 0 12.270"/>
+    </static>
+
+    <static name="poste_3_0" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="0.893 -3.126 5.5" rpy="0 0 10.332"/>
+    </static>
+
+    <static name="poste_3_1" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="1.893 -3.126 5.5" rpy="0 0 10.978"/>
+    </static>
+
+    <static name="poste_3_2" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="2.893 -3.126 5.5" rpy="0 0 11.624"/>
+    </static>
+
+    <static name="poste_3_3" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="3.893 -3.126 5.5" rpy="0 0 12.270"/>
+    </static>
+
+    <static name="poste_3_4" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="4.893 -3.126 5.5" rpy="0 0 12.915"/>
+    </static>
+
+    <static name="poste_3_5" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="5.893 -3.126 5.5" rpy="0 0 13.561"/>
+    </static>
+
+    <static name="poste_3_6" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="6.893 -3.126 5.5" rpy="0 0 14.207"/>
+    </static>
+
+    <static name="poste_3_7" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="7.893 -3.126 5.5" rpy="0 0 14.853"/>
+    </static>
+
+    <static name="poste_3_8" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="8.893 -3.126 5.5" rpy="0 0 15.499"/>
+    </static>
+
+    <static name="poste_3_9" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="9.893 -3.126 5.5" rpy="0 0 16.144"/>
+    </static>
+
+    <static name="poste_3_10" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="10.893 -3.126 5.5" rpy="0 0 16.790"/>
+    </static>
+
+    <static name="poste_3_11" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="11.893 -3.126 5.5" rpy="0 0 17.436"/>
+    </static>
+
+    <static name="poste_4_0" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="0.893 -5.126 5.5" rpy="0 0 15.499"/>
+    </static>
+
+    <static name="poste_4_1" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="1.893 -5.126 5.5" rpy="0 0 16.144"/>
+    </static>
+
+    <static name="poste_4_2" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="2.893 -5.126 5.5" rpy="0 0 16.790"/>
+    </static>
+
+    <static name="poste_4_3" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="3.893 -5.126 5.5" rpy="0 0 17.436"/>
+    </static>
+
+    <static name="poste_4_4" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="4.893 -5.126 5.5" rpy="0 0 18.082"/>
+    </static>
+
+    <static name="poste_4_5" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="5.893 -5.126 5.5" rpy="0 0 18.727"/>
+    </static>
+
+    <static name="poste_4_6" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="6.893 -5.126 5.5" rpy="0 0 19.373"/>
+    </static>
+
+    <static name="poste_4_7" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="7.893 -5.126 5.5" rpy="0 0 20.019"/>
+    </static>
+
+    <static name="poste_4_8" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="8.893 -5.126 5.5" rpy="0 0 20.665"/>
+    </static>
+
+    <static name="poste_4_9" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="9.893 -5.126 5.5" rpy="0 0 21.310"/>
+    </static>
+
+    <static name="poste_4_10" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="10.893 -5.126 5.5" rpy="0 0 21.956"/>
+    </static>
+
+    <static name="poste_4_11" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="11.893 -5.126 5.5" rpy="0 0 22.602"/>
+    </static>
+
+    <static name="poste_5_0" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="0.893 -7.126 5.5" rpy="0 0 20.665"/>
+    </static>
+
+    <static name="poste_5_1" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="1.893 -7.126 5.5" rpy="0 0 21.310"/>
+    </static>
+
+    <static name="poste_5_2" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="2.893 -7.126 5.5" rpy="0 0 21.956"/>
+    </static>
+
+    <static name="poste_5_3" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="3.893 -7.126 5.5" rpy="0 0 22.602"/>
+    </static>
+
+    <static name="poste_5_4" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="4.893 -7.126 5.5" rpy="0 0 23.248"/>
+    </static>
+
+    <static name="poste_5_5" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="5.893 -7.126 5.5" rpy="0 0 23.894"/>
+    </static>
+
+    <static name="poste_5_6" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="6.893 -7.126 5.5" rpy="0 0 24.539"/>
+    </static>
+
+    <static name="poste_5_7" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="7.893 -7.126 5.5" rpy="0 0 25.185"/>
+    </static>
+
+    <static name="poste_5_8" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="8.893 -7.126 5.5" rpy="0 0 25.831"/>
+    </static>
+
+    <static name="poste_5_9" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="9.893 -7.126 5.5" rpy="0 0 26.477"/>
+    </static>
+
+    <static name="poste_5_10" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="10.893 -7.126 5.5" rpy="0 0 27.122"/>
+    </static>
+
+    <static name="poste_5_11" type="model">
+        <physical><mesh filename="mejillonera/poste_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="mejillonera/poste.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Wood"/><look name="poste"/>
+        <world_transform xyz="11.893 -7.126 5.5" rpy="0 0 27.768"/>
+    </static>
+
+    <static name="caja_0" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="1.223 -0.058 5.5" rpy="0 0 -2.705"/>
+    </static>
+
+    <static name="caja_1" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="1.845 -0.117 5.5" rpy="0 0 -2.705"/>
+    </static>
+
+    <static name="caja_2" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="3.456 -2.019 5.5" rpy="0 0 -3.578"/>
+    </static>
+
+    <static name="caja_3" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="4.835 -3.981 5.5" rpy="0 0 -2.443"/>
+    </static>
+
+    <static name="caja_4" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="5.650 -4.039 5.5" rpy="0 0 -3.229"/>
+    </static>
+
+    <static name="caja_5" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="5.845 -0.039 5.5" rpy="0 0 -1.571"/>
+    </static>
+
+    <static name="caja_6" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="7.495 -4.019 5.5" rpy="0 0 -2.356"/>
+    </static>
+
+    <looks>
+        <look name="barril" gray="1.0" roughness="0.7" metalness="0.3" texture="escena_foto/barril.png"/>
+    </looks>
+
+    <!-- Más cajas y barriles (colisión: cilindro r=0.28 m, h=0.9 m) -->
+    <static name="caja_7" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="8.400 1.900 5.500" rpy="0.000 0.000 0.300"/>
+    </static>
+
+    <static name="caja_8" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="10.600 1.700 5.500" rpy="0.000 0.000 1.200"/>
+    </static>
+
+    <static name="caja_9" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="9.200 -0.100 5.500" rpy="0.000 0.000 -0.500"/>
+    </static>
+
+    <static name="caja_10" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="11.300 -2.200 5.500" rpy="0.000 0.000 0.900"/>
+    </static>
+
+    <static name="caja_11" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="2.500 -4.100 5.500" rpy="0.000 0.000 0.200"/>
+    </static>
+
+    <static name="caja_12" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="9.800 -4.000 5.500" rpy="0.000 0.000 -1.000"/>
+    </static>
+
+    <static name="caja_13" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="4.000 -6.100 5.500" rpy="0.000 0.000 0.700"/>
+    </static>
+
+    <static name="caja_14" type="model">
+        <physical><mesh filename="mejillonera/caja_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/caja.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Plastic"/><look name="caja"/>
+        <world_transform xyz="11.000 -6.200 5.500" rpy="0.000 0.000 0.000"/>
+    </static>
+
+    <static name="barril_pie_0" type="model">
+        <physical><mesh filename="mejillonera/barril_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/barril.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Steel"/><look name="barril"/>
+        <world_transform xyz="3.400 1.800 5.500" rpy="0.000 0.000 0.000"/>
+    </static>
+
+    <static name="barril_pie_1" type="model">
+        <physical><mesh filename="mejillonera/barril_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/barril.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Steel"/><look name="barril"/>
+        <world_transform xyz="5.600 -2.000 5.500" rpy="0.000 0.000 0.700"/>
+    </static>
+
+    <static name="barril_pie_2" type="model">
+        <physical><mesh filename="mejillonera/barril_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/barril.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Steel"/><look name="barril"/>
+        <world_transform xyz="8.600 -4.200 5.500" rpy="0.000 0.000 1.400"/>
+    </static>
+
+    <static name="barril_pie_3" type="model">
+        <physical><mesh filename="mejillonera/barril_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/barril.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Steel"/><look name="barril"/>
+        <world_transform xyz="1.800 -6.000 5.500" rpy="0.000 0.000 2.100"/>
+    </static>
+
+    <static name="barril_pie_4" type="model">
+        <physical><mesh filename="mejillonera/barril_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/barril.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Steel"/><look name="barril"/>
+        <world_transform xyz="12.500 0.200 5.500" rpy="0.000 0.000 2.800"/>
+    </static>
+
+    <static name="barril_tumbado_0" type="model">
+        <physical><mesh filename="mejillonera/barril_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/barril.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Steel"/><look name="barril"/>
+        <world_transform xyz="6.300 1.900 5.220" rpy="1.571 0.000 0.400"/>
+    </static>
+
+    <static name="barril_tumbado_1" type="model">
+        <physical><mesh filename="mejillonera/barril_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/barril.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Steel"/><look name="barril"/>
+        <world_transform xyz="2.200 -2.100 5.220" rpy="1.571 0.000 1.300"/>
+    </static>
+
+    <static name="barril_tumbado_2" type="model">
+        <physical><mesh filename="mejillonera/barril_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/barril.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Steel"/><look name="barril"/>
+        <world_transform xyz="10.400 -0.200 5.220" rpy="1.571 0.000 -0.600"/>
+    </static>
+
+    <static name="barril_tumbado_3" type="model">
+        <physical><mesh filename="mejillonera/barril_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/barril.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Steel"/><look name="barril"/>
+        <world_transform xyz="6.800 -6.200 5.220" rpy="1.571 0.000 0.200"/>
+    </static>
+
+    <static name="barril_tumbado_4" type="model">
+        <physical><mesh filename="mejillonera/barril_phy.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></physical>
+        <visual><mesh filename="escena_foto/barril.obj" scale="1.0"/><origin xyz="0 0 0" rpy="0 0 0"/></visual>
+        <material name="Steel"/><look name="barril"/>
+        <world_transform xyz="3.600 -4.300 5.220" rpy="1.571 0.000 2.000"/>
+    </static>
+
+</scenario>

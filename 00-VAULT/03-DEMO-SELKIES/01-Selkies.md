@@ -37,7 +37,8 @@ We did not program any platform. We only added ROS 2 to the Selkies image and wr
 | [`Dockerfile`](../../99-CODE-DEMO/Dockerfile) | Starts from Selkies 24.04 and adds ROS 2 Jazzy (`ros-base`), Gazebo Harmonic + `ros_gz_bridge`, `rmw_zenoh_cpp`, RViz2 and `teleop_twist_keyboard` |
 | [`zenohd.conf`](../../99-CODE-DEMO/zenohd.conf) | supervisord program: starts the **Zenoh router** when the container starts |
 | [`sim.sh`](../../99-CODE-DEMO/sim.sh) | `sim <world>` command: launches Gazebo with the world and the Gazebo ↔ ROS 2 bridge |
-| [`worlds/`](../../99-CODE-DEMO/worlds) | One directory per world with its `bridge.yaml`; the `world.sdf` is copied from the Gazebo examples at build time, except for `g1_mesa` and `go2_parque`, which bring their own plus the Unitree models in `models/` |
+| [`worlds/`](../../99-CODE-DEMO/worlds) | One directory per world with its `bridge.yaml`; the `world.sdf` is copied from the Gazebo examples at build time, except for `g1_mesa` and `go2_parque`, which bring their own plus the Unitree models in `models/`, and `mejillonera`, a Stonefish world (`stonefish.launch.py`, `scenarios/`, `data/`) |
+| [`stonefish/`](../../99-CODE-DEMO/stonefish) | Patches for Stonefish and `stonefish_ros2`, and the BlueROV2 nodes (DVL, battery, leaks, gamepad and keyboard control) |
 | [`desktop/`](../../99-CODE-DEMO/desktop) | Desktop shortcuts: *Gazebo: diff_drive*, *sensors_demo*, *shapes* and *RViz2* |
 | [`run.sh`](../../99-CODE-DEMO/run.sh) | Starts or stops session `n`, each with its own ports and password |
 
@@ -74,6 +75,7 @@ ROS 2 uses DDS by default, which discovers nodes via **multicast**. University W
 | `shapes` | `/clock` |
 | `g1_mesa` | Unitree G1 humanoid (29 joints) anchored in front of a table: `/g1/cmd/<joint>` (input), `/g1/joint_states`, `/g1/camara`, `/clock` |
 | `go2_parque` | Unitree Go2 quadruped in a 16 × 16 m park: `/go2/cmd_vel` (input, slides the body without walking), `/go2/cmd/<joint>`, `/go2/odom`, `/go2/imu`, `/go2/scan`, `/go2/points`, `/go2/camara`, `/clock` |
+| `mejillonera` | BlueROV2 Heavy in a mussel farm, on **Stonefish** instead of Gazebo (no bridge: it publishes to ROS 2 itself): `/bluerov/controller/thruster_setpoints_sim` (input, 8 thrusters), `/bluerov/stonefish/odometry`, `/bluerov/stonefish/*_camera/image_color`, `/bluerov/stonefish/sensors/*` |
 
 To add a world: create `worlds/<name>/world.sdf` and `bridge.yaml` (type table in the `ros_gz_bridge` README) and rebuild the image.
 
