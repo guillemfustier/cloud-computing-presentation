@@ -8,11 +8,12 @@ path (ports, links, webhooks) from a browser.
 What a user can do:
 
 1. Enter a name.
-2. See the environments and how much room the server has now.
+2. See the environments, in two groups: Robotics, and Geoinformatics (environments tagged
+   `geo`: JupyterLab notebooks, no ROS 2), and how much room the server has now.
 3. Pick a plan (`free`: 30 min, no saved files; `pro`: 2 h, 5 GB `~/workspace`) and start. If the
    server is full the session waits in the queue and starts by itself.
-4. See the status, open the desktop (single-use link in a new tab), copy the ROS 2 settings,
-   add 15 minutes, stop.
+4. See the status, open the desktop (single-use link in a new tab), copy the ROS 2 settings
+   (only environments with ROS 2), add 15 minutes, stop.
 5. See the server's messages (webhooks): ready, idle warning, time almost up, stopped, usage.
 
 How it uses the API, i.e. what the real platform's backend has to do:

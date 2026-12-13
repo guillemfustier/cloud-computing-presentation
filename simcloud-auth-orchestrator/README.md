@@ -22,7 +22,7 @@ Qué cambia respecto al original:
 | `services/RuntimeLauncher.java` | `simcloud.launcher = podman \| noop \| orchestrator` (sesiones); trainings siempre locales. |
 | `data/SimulationSession.java` | Columnas nuevas: `orchestratorId`, `desktopUrl`, `zenohEndpoint`, `zenohUser`, `zenohPassword`, `zenohConfig`. |
 | `resources/SessionResource.java` | `GET /{id}` refresca desde el orquestador (como `TrainingResource.refresh`), respuesta con credenciales Zenoh, endpoint nuevo `POST /{id}/desktop-link` (enlace de un solo uso; 409 con podman/noop). |
-| `application.properties` | `simcloud.orchestrator.base-url/token/max-duration-minutes/idle-timeout-minutes`; `worlds` = ids de entorno del catálogo (`gazebo-diff-drive`, ...) en modo orchestrator; perfiles dev/test siguen con noop + nombres de la demo. |
+| `application.properties` | `simcloud.orchestrator.base-url/token/max-duration-minutes/idle-timeout-minutes`; `worlds` = ids de entorno del catálogo (`gazebo-diff-drive`, ..., y los de geoinformática `geo-*`, sin ROS 2: sin datos Zenoh) en modo orchestrator; perfiles dev/test siguen con noop + nombres de la demo. |
 
 Estados de sesión con orquestador (su vocabulario): `pending, queued,
 starting, running, stopping, stopped, failed` — se persisten tal cual y el

@@ -40,6 +40,10 @@ class Runtime(BaseModel):
     # Process that must stay alive while the session runs (pgrep -f pattern).
     # Defaults to Gazebo when the environment opens a world.
     watch_process: str | None = None
+    # Computing on the GPU (e.g. training a model) counts as use, so the session is not stopped
+    # for being idle while nobody looks at it. Only for environments made for long GPU jobs:
+    # limits.max_duration_minutes still ends the session.
+    gpu_counts_as_activity: bool = False
 
     def watched_process(self) -> str | None:
         return self.watch_process or ("gz sim" if self.world else None)
@@ -53,7 +57,8 @@ class Environment(BaseModel):
     thumbnail_url: str | None = None
     tags: list[str] = []
     resources: Resources
-    ros: RosInfo = RosInfo()
+    # null: the environment has no ROS 2 (no Zenoh endpoint is offered, e.g. geoinformatics)
+    ros: RosInfo | None = RosInfo()
     runtime: Runtime
 
     def public(self) -> dict:

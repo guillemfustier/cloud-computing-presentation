@@ -95,6 +95,10 @@ class Settings(BaseSettings):
     # Idle sessions (no browser on the desktop and no ROS 2 connection from outside) are stopped
     # after the session's limits.idle_timeout_minutes; session.idle_warning this long before
     idle_warning_minutes: int = 5
+    # Environments with runtime.gpu_counts_as_activity: a session counts as used while one of its
+    # compute processes kept the GPU at least this busy (SM %) within the last gpu_busy_window_s
+    gpu_busy_threshold_pct: float = 10.0
+    gpu_busy_window_s: float = 30.0
     # usage.tick event for every running session this often (0: only the final one at stop)
     usage_tick_minutes: int = 5
     # Size of persistent workspaces is measured this often while a session runs, and at stop

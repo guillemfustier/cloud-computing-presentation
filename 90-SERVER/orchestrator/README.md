@@ -54,6 +54,14 @@ Interactive docs: <http://127.0.0.1:8000/docs>.
    docker build -t sim-desktop:0.4 90-SERVER/images/sim-desktop
    ```
 
+   For the geoinformatics environments (`geo-*`), also (about 15 GB, needs Internet at build time; sessions have none):
+
+   ```bash
+   docker build -t geo-desktop:0.1 90-SERVER/images/geo-desktop
+   ```
+
+   Environments whose image is missing show `available: false`. Extra GPU machines need the image too, and their node agent updated together with the server (the probe now reports `gpu_busy`).
+
 2. Configure and start:
 
    ```bash
@@ -181,6 +189,17 @@ Prometheus itself at <http://127.0.0.1:9090> (only from the server), keeps 30 da
 ## Verified
 
 - 44 tests with the mock backend (lifecycle, slots, limits, queue, VRAM admission, expiry, crashes, orphan cleanup, usage, webhooks, simulator watch, database upgrade, access tokens and cookies, proxy routes, idle stop, usage ticks, metrics, workspaces, catalogue reload, TURN lists with Cloudflare mocked, tunnel info, extra GPU machines through a real node agent).
+- `tests/test_geo.py`: geoinformatics environments (no ROS 2: no Zenoh route or credentials; JupyterLab watched; GPU training counts as activity only where `gpu_counts_as_activity` is set; through a node agent too), the catalogue matches `images/geo-desktop`, the notebooks parse, and the NVML "GPU busy" check with a fake NVML. The image itself is not built by the tests.
+
+### Environment fields for non-ROS images
+
+| Field | Meaning |
+|---|---|
+| `ros: null` | No ROS 2: no Zenoh port, route or credentials; the session has no `ros` |
+| `runtime.watch_process` | Process watched as "simulator" (`jupyter-lab` in the `geo` images) |
+| `runtime.gpu_counts_as_activity` | `true`: a session process computing on the GPU counts as use for the idle stop. Default `false` |
+
+Settings: `SIM_GPU_BUSY_THRESHOLD_PCT` (10) and `SIM_GPU_BUSY_WINDOW_S` (30), the GPU use per process (NVML) that counts as busy. Needs `pid: host` on the orchestrator/node agent (already there for VRAM per session). If NVML cannot tell per process, any compute process of the session counts.
 - End-to-end on the RTX 3060 server (2026-12-07), orchestrator started with `docker compose`:
   - `gazebo-diff-drive` session `running` about 17 s after `POST /sessions`. Desktop on `https://<server>:40000/` answers 401 without credentials and 200 with the returned ones.
   - The world opens by itself when the desktop starts (KDE autostart with `SIM_WORLD`), with the `ros_gz_bridge`. Gazebo renders on the GPU (real-time factor ~100 %).

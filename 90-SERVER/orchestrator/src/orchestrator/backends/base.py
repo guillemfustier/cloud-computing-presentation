@@ -77,6 +77,7 @@ class Probe:
     oom_kills: int  # processes killed so far for going over the memory cap
     desktop_connected: bool = False  # a browser has the desktop open (Selkies signalling)
     ros_connections: int = 0  # connections to the session's Zenoh router from outside the session
+    gpu_busy: bool = False  # a process of the session is computing on the GPU (not just holding memory)
 
 
 class Backend(Protocol):

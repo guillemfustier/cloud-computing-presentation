@@ -209,6 +209,7 @@ class DockerBackend:
             oom_kills=values.get("oom_kill", 0),
             desktop_connected=values.get("desktop", 0) > 0,
             ros_connections=values.get("ros", 0),
+            gpu_busy=c.id in (_try(lambda: self._nvml.busy_containers(self.s.gpu_busy_threshold_pct, self.s.gpu_busy_window_s)) or set()),
         )
 
     def stop(self, container_id: str) -> None:
@@ -303,11 +304,22 @@ def _try(f):
 _CONTAINER_ID = re.compile(r"[0-9a-f]{64}")
 
 
+def _container_of(pid: int) -> str | None:
+    """Id of the container a host PID runs in (from its cgroup), None if not in one or gone."""
+    try:
+        with open(f"/proc/{pid}/cgroup") as f:
+            m = _CONTAINER_ID.search(f.read())
+    except OSError:
+        return None
+    return m.group(0) if m else None
+
+
 class _Nvml:
     """GPU state through NVML. Returns [] if there is no NVIDIA driver visible."""
 
     def __init__(self):
         self.ok = False
+        self._busy: tuple[float, set[str]] = (0.0, set())  # (looked at, monotonic), container ids
         try:
             import pynvml
 
@@ -357,11 +369,38 @@ class _Nvml:
                         per_pid[p.pid] = max(per_pid.get(p.pid, 0), p.usedGpuMemory)
         out: dict[str, int] = {}
         for pid, used in per_pid.items():
-            try:
-                with open(f"/proc/{pid}/cgroup") as f:
-                    m = _CONTAINER_ID.search(f.read())
-            except OSError:
-                continue
-            if m:
-                out[m.group(0)] = out.get(m.group(0), 0) + used // 2**20
+            cid = _container_of(pid)
+            if cid:
+                out[cid] = out.get(cid, 0) + used // 2**20
         return out
+
+    def busy_containers(self, threshold_pct: float, window_s: float) -> set[str]:
+        """Containers with a compute process (CUDA: PyTorch...) that kept the GPU's SMs at least
+        threshold_pct busy within the last window_s seconds. Graphics processes (the desktop,
+        Gazebo) are left out, and so is a compute process that only holds memory (an idle
+        notebook kernel with a model loaded). Where the GPU gives no per-process utilization,
+        any compute process counts as busy. Needs pid: host like vram_by_container.
+        Cached for a few seconds: probes of several sessions in one pass share one look."""
+        if not self.ok:
+            return set()
+        at, cached = self._busy
+        if time.monotonic() - at < 5:
+            return cached
+        nv = self.nv
+        since_us = int((time.time() - window_s) * 1_000_000)
+        pids: set[int] = set()
+        for i in range(nv.nvmlDeviceGetCount()):
+            h = nv.nvmlDeviceGetHandleByIndex(i)
+            compute = {p.pid for p in _try(lambda: nv.nvmlDeviceGetComputeRunningProcesses(h)) or []}
+            if not compute:
+                continue
+            try:
+                samples = nv.nvmlDeviceGetProcessUtilization(h, since_us)
+            except nv.NVMLError as e:
+                if getattr(e, "value", None) != nv.NVML_ERROR_NOT_FOUND:  # not supported: be generous
+                    pids |= compute
+                continue  # NOT_FOUND: no samples in the window, nothing computed
+            pids |= {s.pid for s in samples if s.pid in compute and s.smUtil >= threshold_pct}
+        busy = {cid for pid in pids if (cid := _container_of(pid))}
+        self._busy = (time.monotonic(), busy)
+        return busy

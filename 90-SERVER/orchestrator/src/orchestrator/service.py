@@ -233,11 +233,14 @@ class Orchestrator:
         db.flush()
 
     def _add_routes(self, row: SessionRow) -> bool:
-        """Proxy routes to the session's desktop and Zenoh. False if its addresses are not known yet."""
+        """Proxy routes to the session's desktop and Zenoh (only if the environment has ROS 2).
+        False if its addresses are not known yet."""
         ep = self._b(row).endpoints(row.container_id) if row.container_id else None
         if ep is None:
             return False
-        self.routes.add(row.id, ep.desktop_url, DESKTOP_USER, row.password, ep.zenoh_address, row.slot)
+        env = self.catalog.get(row.environment_id)
+        zenoh = ep.zenoh_address if env is None or env.ros is not None else None
+        self.routes.add(row.id, ep.desktop_url, DESKTOP_USER, row.password, zenoh, row.slot)
         return True
 
     def _stop_container(self, row: SessionRow) -> None:
@@ -318,8 +321,9 @@ class Orchestrator:
             )
         env = self.catalog.get(row.environment_id)
         if row.status == "running" and row.slot is not None and env and env.runtime.profile == "selkies":
-            endpoint = f"tcp/{self.settings.public_host}:{self.ports(row.slot).zenoh}"
             out.desktop = schemas.DesktopInfo(url=self.settings.public_url + "/")
+        if out.desktop and env and env.ros is not None:  # no ROS 2 in the environment: no Zenoh
+            endpoint = f"tcp/{self.settings.public_host}:{self.ports(row.slot).zenoh}"
             out.ros = schemas.SessionRosInfo(
                 distro=env.ros.distro,
                 zenoh_endpoint=endpoint,
@@ -807,7 +811,8 @@ class Orchestrator:
         self._last_probe_ok[row.id] = now
         row.desktop_connected = probe.desktop_connected
         row.ros_connections = probe.ros_connections
-        if probe.desktop_connected or probe.ros_connections:
+        gpu_in_use = probe.gpu_busy and env is not None and env.runtime.gpu_counts_as_activity
+        if probe.desktop_connected or probe.ros_connections or gpu_in_use:
             row.last_activity_at = now
             row.idle_warned = False
 
@@ -833,7 +838,8 @@ class Orchestrator:
     def _check_idle(self, db: DbSession, row: SessionRow, now: datetime) -> bool:
         """Stop the session if nobody has used it for limits.idle_timeout_minutes. True if stopped.
 
-        "Used" means a browser with the desktop open or a ROS 2 connection from outside. Only
+        "Used" means a browser with the desktop open or a ROS 2 connection from outside, or, in
+        environments with runtime.gpu_counts_as_activity, a process computing on the GPU. Only
         decided on fresh information: if the container could not be looked at lately, wait."""
         last_ok = self._last_probe_ok.get(row.id)
         if last_ok is None or (now - last_ok).total_seconds() > 3 * self.settings.probe_interval_s:

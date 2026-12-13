@@ -1,0 +1,18 @@
+# Geoinformatics (tag "geo"). VRAM is an estimate for admission control: desktop + JupyterLab
+# ~0.6 GB, a small LSTM on hourly climate data ~0.5 GB, plus margin.
+# Training on the GPU counts as use: the session is not stopped as idle while it trains.
+id: geo-timeseries
+name: "Geo: time series forecasting"
+description: "Forecast temperature from eight years of weather station measurements (Jena climate, 10-minute steps) with an LSTM in PyTorch. JupyterLab notebook and data included."
+kind: desktop
+tags: [geo, deep-learning, time-series, climate, pytorch]
+resources: {cpus: 3, memory_mb: 6144, vram_mb: 2000}
+ros: null
+runtime:
+  image: geo-desktop:0.1
+  profile: selkies
+  gpu: true
+  shm_size: 2g
+  env: {GEO_SPACE: timeseries}
+  watch_process: jupyter-lab
+  gpu_counts_as_activity: true

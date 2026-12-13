@@ -1,0 +1,12 @@
+# Python packages of the notebooks (PyTorch itself: constraints.txt)
+jupyterlab>=4.3,<5
+jupytext>=1.16,<2
+ipykernel>=6.29,<7
+ipywidgets>=8.1,<9
+ultralytics>=8.3,<8.4
+torchgeo>=0.6,<0.7
+rasterio>=1.4,<2
+geopandas>=1.0,<2
+matplotlib>=3.9,<4
+scikit-learn>=1.5,<2
+pandas>=2.2,<3
