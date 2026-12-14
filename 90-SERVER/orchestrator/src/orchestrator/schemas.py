@@ -23,7 +23,7 @@ class EnvironmentOut(BaseModel):
     thumbnail_url: str | None
     tags: list[str]
     resources: Resources
-    ros: RosInfo
+    ros: RosInfo | None  # null: no ROS 2 in this environment
     # The environment's image is on the server. If false, sessions of it cannot be created.
     available: bool = True
 

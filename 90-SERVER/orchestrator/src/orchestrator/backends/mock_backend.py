@@ -35,6 +35,7 @@ class MockBackend:
                 # someone is using it, so tests that are not about idleness are not stopped for it
                 "desktop": True,
                 "ros": 0,
+                "gpu_busy": False,
                 "volume": spec.workspace_volume,
                 "rtc_config": spec.rtc_config,
             }
@@ -60,6 +61,7 @@ class MockBackend:
                 oom_kills=c["oom_kills"],
                 desktop_connected=c["desktop"],
                 ros_connections=c["ros"],
+                gpu_busy=c["gpu_busy"],
             )
 
     def set_users(self, container_id: str, desktop: bool, ros: int = 0) -> None:
@@ -67,6 +69,11 @@ class MockBackend:
         with self._lock:
             self.containers[container_id]["desktop"] = desktop
             self.containers[container_id]["ros"] = ros
+
+    def set_gpu_busy(self, container_id: str, busy: bool) -> None:
+        """Test helper: a process of the session computes on the GPU (e.g. training)."""
+        with self._lock:
+            self.containers[container_id]["gpu_busy"] = busy
 
     def kill_process(self, container_id: str, oom: bool = False) -> None:
         """Test helper: the watched process dies (killed for memory if oom)."""

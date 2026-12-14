@@ -1,0 +1,18 @@
+# Geoinformatics (tag "geo"). VRAM is an estimate for admission control: desktop + JupyterLab
+# ~0.6 GB, YOLO11n-OBB training at 1024 px (batch 8) ~3 GB, plus margin.
+# Training on the GPU counts as use: the session is not stopped as idle while it trains.
+id: geo-yolo-detection
+name: "Geo: object detection in aerial images (YOLO)"
+description: "Detect planes, ships, vehicles and more in aerial images with rotated boxes (YOLO11-OBB, DOTA classes). Inference and fine-tuning in a JupyterLab notebook; sample data and weights included."
+kind: desktop
+tags: [geo, deep-learning, object-detection, aerial, yolo]
+resources: {cpus: 4, memory_mb: 8192, vram_mb: 4000}
+ros: null
+runtime:
+  image: geo-desktop:0.1
+  profile: selkies
+  gpu: true
+  shm_size: 4g
+  env: {GEO_SPACE: yolo-detection}
+  watch_process: jupyter-lab
+  gpu_counts_as_activity: true

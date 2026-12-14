@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=JupyterLab
+Comment=Notebooks of this session (opens in Firefox)
+Exec=xdg-open http://127.0.0.1:8888/lab
+Icon=applications-science
+Terminal=false

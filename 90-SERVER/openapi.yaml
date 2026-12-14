@@ -547,26 +547,32 @@ components:
           type: array
           items: { type: string }
           example: [gazebo, ros2-jazzy, wheeled]
+          description: >
+            Free-form. Convention: `geo` marks the geoinformatics environments (JupyterLab
+            notebooks, no ROS 2), so the platform can show them in their own section.
         resources:
           $ref: '#/components/schemas/Resources'
         available:
           type: boolean
           description: The environment's image is on the server. If false, creating a session answers 503 `environment_unavailable`.
         ros:
-          type: object
-          required: [distro, topics]
-          properties:
-            distro: { type: string, example: jazzy }
-            topics:
-              type: array
-              description: Topics bridged to ROS 2, for the UI to show
-              items:
-                type: object
-                required: [name, type, direction]
-                properties:
-                  name: { type: string, example: '/cmd_vel' }
-                  type: { type: string, example: 'geometry_msgs/msg/Twist' }
-                  direction: { type: string, enum: [in, out] }
+          description: null when the environment has no ROS 2 (e.g. the `geo` ones); its sessions then have no `ros` either.
+          oneOf:
+            - type: object
+              required: [distro, topics]
+              properties:
+                distro: { type: string, example: jazzy }
+                topics:
+                  type: array
+                  description: Topics bridged to ROS 2, for the UI to show
+                  items:
+                    type: object
+                    required: [name, type, direction]
+                    properties:
+                      name: { type: string, example: '/cmd_vel' }
+                      type: { type: string, example: 'geometry_msgs/msg/Twist' }
+                      direction: { type: string, enum: [in, out] }
+            - type: 'null'
 
     Limits:
       type: object
@@ -580,7 +586,9 @@ components:
           example: 15
           description: >
             Stopped (stop_reason idle) after this long with no browser on the desktop and no ROS 2
-            connection from outside. session.idle_warning is sent 5 minutes before.
+            connection from outside. In environments where computing on the GPU counts as use
+            (the `geo` ones: a model training with the tab closed), also none of that.
+            session.idle_warning is sent 5 minutes before.
         max_concurrent_sessions:
           type: integer
           minimum: 1
@@ -665,7 +673,7 @@ components:
                   example: 'https://192.168.10.202/'
             - type: 'null'
         ros:
-          description: Present when running. Shown to the user so they can connect their ROS 2 nodes.
+          description: Present when running and the environment has ROS 2. Shown to the user so they can connect their ROS 2 nodes.
           oneOf:
             - type: object
               required: [distro, zenoh_endpoint, username, password, zenoh_config_override]
@@ -730,8 +738,9 @@ components:
             - type: 'null'
         simulator:
           description: >
-            Present when running and the environment opens a simulator. The session is not
-            stopped when the simulator dies: the user can start it again from the desktop.
+            Present when running and the environment watches a program: the simulator, or
+            JupyterLab in the `geo` environments. The session is not stopped when it dies: the
+            user can start it again from the desktop.
           oneOf:
             - $ref: '#/components/schemas/Simulator'
             - type: 'null'

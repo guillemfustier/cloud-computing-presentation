@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Geo notebook
+Exec=/usr/local/bin/geo-autostart
+X-KDE-autostart-phase=2
+Terminal=false
