@@ -1,0 +1,30 @@
+# VRAM measured on an RTX 4060: 1.1 GB, 1.6 GB with cameras being read. RAM: about 2 GB.
+id: stonefish-mejillonera
+name: "Stonefish: mussel farm"
+description: "BlueROV2 Heavy underwater among the 72 posts of a mussel farm, with cameras, DVL, IMU and a black box to find."
+kind: desktop
+tags: [stonefish, ros2-jazzy, underwater, bluerov]
+resources: {cpus: 4, memory_mb: 6144, vram_mb: 1800}
+ros:
+  distro: jazzy
+  topics:
+    - {name: /bluerov/controller/thruster_setpoints_sim, type: std_msgs/msg/Float64MultiArray, direction: in}
+    - {name: /bluerov/controller/thruster_state, type: stonefish_ros2/msg/ThrusterState, direction: out}
+    - {name: /bluerov/stonefish/odometry, type: nav_msgs/msg/Odometry, direction: out}
+    - {name: /bluerov/stonefish/front_camera/image_color, type: sensor_msgs/msg/Image, direction: out}
+    - {name: /bluerov/stonefish/down_camera/image_color, type: sensor_msgs/msg/Image, direction: out}
+    - {name: /bluerov/stonefish/left_camera/image_color, type: sensor_msgs/msg/Image, direction: out}
+    - {name: /bluerov/stonefish/right_camera/image_color, type: sensor_msgs/msg/Image, direction: out}
+    - {name: /bluerov/stonefish/front_depth_camera/image_depth, type: sensor_msgs/msg/Image, direction: out}
+    - {name: /bluerov/stonefish/sensors/dvl, type: geometry_msgs/msg/TwistStamped, direction: out}
+    - {name: /bluerov/stonefish/sensors/imu, type: sensor_msgs/msg/Imu, direction: out}
+    - {name: /bluerov/stonefish/sensors/pressure, type: sensor_msgs/msg/FluidPressure, direction: out}
+    - {name: /bluerov/stonefish/sensors/gps, type: sensor_msgs/msg/NavSatFix, direction: out}
+    - {name: /bluerov/stonefish/sensors/battery, type: sensor_msgs/msg/BatteryState, direction: out}
+    - {name: /bluerov/stonefish/sensors/leak, type: std_msgs/msg/Float32, direction: out}
+runtime:
+  image: sim-desktop:0.5
+  profile: selkies
+  gpu: true
+  world: mejillonera
+  watch_process: "lib/stonefish_ros2/stonefish_simulator"

@@ -1,0 +1,18 @@
+# Geoinformatics (tag "geo"). VRAM is an estimate for admission control: desktop + JupyterLab
+# ~0.6 GB, ResNet-18 fine-tuning on 64x64 EuroSAT tiles (batch 128, AMP) ~1.5 GB, plus margin.
+# Training on the GPU counts as use: the session is not stopped as idle while it trains.
+id: geo-landuse-eurosat
+name: "Geo: land use (EuroSAT)"
+description: "Classify land use and land cover in Sentinel-2 image tiles (EuroSAT, 10 classes) with a CNN in PyTorch. JupyterLab notebook, dataset and pre-trained weights included."
+kind: desktop
+tags: [geo, deep-learning, classification, sentinel-2, pytorch]
+resources: {cpus: 4, memory_mb: 8192, vram_mb: 3000}
+ros: null
+runtime:
+  image: geo-desktop:0.1
+  profile: selkies
+  gpu: true
+  shm_size: 4g
+  env: {GEO_SPACE: landuse-eurosat}
+  watch_process: jupyter-lab
+  gpu_counts_as_activity: true

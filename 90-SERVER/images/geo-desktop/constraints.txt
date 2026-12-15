@@ -1,0 +1,4 @@
+# Installed first, from the PyTorch CUDA 12.4 index (see Dockerfile); then used as constraints
+# so nothing in requirements.txt replaces them with other builds.
+torch==2.5.1
+torchvision==0.20.1

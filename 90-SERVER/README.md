@@ -9,6 +9,7 @@
 | [`orchestrator/`](orchestrator/README.md) | The orchestrator: code, tests, how to run it |
 | [`environments/`](environments) | Catalogue: one YAML per launchable environment |
 | [`images/sim-desktop/`](images/sim-desktop) | Session image: the demo image plus auto-opening the world, a Zenoh router with login and `~/workspace` |
+| [`images/geo-desktop/`](images/geo-desktop/README.md) | Session image for the geoinformatics environments (`geo-*`, tag `geo`): JupyterLab, QGIS, PyTorch, Ultralytics, TorchGeo, data and weights baked in; no ROS 2 |
 | [`compose.yaml`](compose.yaml), [`.env.example`](.env.example) | Deployment on the GPU server: orchestrator, reverse proxy (Traefik), TURN (coturn) |
 | [`monitoring/`](monitoring) | Prometheus and Grafana (compose profile `monitoring`); the dashboard is made by `grafana/make_dashboard.py` |
 | [`node/`](node/README.md) | Deployment on an extra GPU machine: node agent, firewall, Tailscale; guide for whoever lends a PC |
@@ -174,7 +175,7 @@ Three different things, kept separate:
 
 - **CPU and RAM**: hard limits per container (`--cpus`, `--memory`), taken from `limits`.
 - **VRAM**: it **cannot be isolated** on a consumer GPU (no MIG on the RTX 3060). Instead, admission control: each environment declares an estimated VRAM (measured, for example about 300 MiB for the Gazebo GUI with a simple world). A session only starts if `free VRAM - safety margin >= estimate`. Otherwise it waits in the queue or is rejected, depending on what the platform asks for.
-- **Time**: `max_duration_minutes` (hard expiry) and `idle_timeout_minutes`: the session is stopped when no browser has had the desktop open and no ROS 2 node has been connected from outside for that long. An open tab counts as use (`max_duration_minutes` still applies).
+- **Time**: `max_duration_minutes` (hard expiry) and `idle_timeout_minutes`: the session is stopped when no browser has had the desktop open and no ROS 2 node has been connected from outside for that long. An open tab counts as use (`max_duration_minutes` still applies). Environments with `runtime.gpu_counts_as_activity: true` (the `geo` ones) also count a process of the session computing on the GPU (NVML, ≥ `SIM_GPU_BUSY_THRESHOLD_PCT` % in the last `SIM_GPU_BUSY_WINDOW_S` s) as use, so a training keeps running with the tab closed.
 - **Concurrency**: `max_concurrent_sessions` per user, checked by the server too, as a safety net.
 - **Disk**: workspace volume with a size quota.
 

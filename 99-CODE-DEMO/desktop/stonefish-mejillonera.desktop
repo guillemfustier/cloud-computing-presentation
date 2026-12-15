@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Stonefish: mejillonera
+Exec=konsole --hold -e /usr/local/bin/sim mejillonera
+Icon=applications-science
+Terminal=false

@@ -1,0 +1,12 @@
+# Postgres del curso (usuario hibernate/hibernate, BBDD develop + production).
+# Solo necesario para prod o si prefieres BBDD local en vez de Dev Services.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./init-db:/docker-entrypoint-initdb.d:ro

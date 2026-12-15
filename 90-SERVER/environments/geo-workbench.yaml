@@ -1,0 +1,19 @@
+# Geoinformatics (tag "geo"). VRAM is an estimate for admission control: it reserves room for
+# the user's own models, which nobody knows in advance. The GPU has no memory isolation, so
+# a session can use more; the estimate only keeps admission honest.
+# Training on the GPU counts as use: the session is not stopped as idle while it trains.
+id: geo-workbench
+name: "Geo: workbench"
+description: "Empty geoinformatics workstation: QGIS, GDAL, JupyterLab with PyTorch (CUDA), TorchGeo, Ultralytics YOLO, rasterio and GeoPandas. For your own data and projects."
+kind: desktop
+tags: [geo, qgis, gdal, jupyter, pytorch]
+resources: {cpus: 4, memory_mb: 8192, vram_mb: 4000}
+ros: null
+runtime:
+  image: geo-desktop:0.1
+  profile: selkies
+  gpu: true
+  shm_size: 4g
+  env: {GEO_SPACE: workbench}
+  watch_process: jupyter-lab
+  gpu_counts_as_activity: true
