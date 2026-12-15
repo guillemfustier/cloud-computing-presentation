@@ -16,8 +16,8 @@ presentation. It does not call the server.
 
 ## In the server
 
-The PoC image (`../91-WEB-POC`, container `sim-poc-web`) builds the console and serves it at
-`/console/`, next to the PoC. Through the tunnel that is `https://gpu-poc.<domain>/console/`:
+The PoC image (`../91-WEB-POC`, container `sim-poc-web`) builds the console and serves it at `/`
+(the first PoC page moves to `/poc/`). Through the tunnel that is `https://gpu-poc.<domain>/`:
 
 ```bash
 cd ../91-WEB-POC && docker compose up -d --build

@@ -1,10 +1,10 @@
-# The cloud console (../92-CLOUD-CONSOLE, React) built to static files, served by this app at /console/
+# The cloud console (../92-CLOUD-CONSOLE, React) built to static files, served by this app at /
 FROM node:22-slim AS console
 WORKDIR /console
 COPY --from=console-src package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY --from=console-src . .
-RUN npx vite build --base /console/
+RUN npx vite build
 
 FROM python:3.12-slim
 WORKDIR /app

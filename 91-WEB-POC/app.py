@@ -270,19 +270,29 @@ async def webhook(request: Request):
     return {"ok": True}
 
 
-@app.get("/")
-def index():
-    return FileResponse(os.path.join(os.path.dirname(__file__), "static", "index.html"))
+# The web: the cloud console (92-CLOUD-CONSOLE, built into the image) at /, calling the /api routes
+# above; the first PoC page (static/index.html) stays at /poc/
+STATIC = os.path.join(os.path.dirname(__file__), "static")
+CONSOLE = os.path.join(STATIC, "console")
 
 
-# The cloud console (92-CLOUD-CONSOLE), built into the image; it calls the /api routes above
-CONSOLE = os.path.join(os.path.dirname(__file__), "static", "console")
+@app.get("/poc/", include_in_schema=False)
+def poc_page():
+    return FileResponse(os.path.join(STATIC, "index.html"))
+
+
+@app.get("/poc", include_in_schema=False)
+def poc_redirect():
+    return RedirectResponse("/poc/")
 
 
 @app.get("/console", include_in_schema=False)
-def console_redirect():
-    return RedirectResponse("/console/")
+@app.get("/console/", include_in_schema=False)
+def console_old_address():
+    return RedirectResponse("/")
 
 
-if os.path.isdir(CONSOLE):
-    app.mount("/console", StaticFiles(directory=CONSOLE, html=True), name="console")
+if os.path.isdir(CONSOLE):  # last: the routes above win over its files
+    app.mount("/", StaticFiles(directory=CONSOLE, html=True), name="console")
+else:  # without the built console (running app.py by hand), / is the PoC page
+    app.get("/", include_in_schema=False)(poc_page)
