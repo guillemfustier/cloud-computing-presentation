@@ -1,12 +1,17 @@
 """Proof of concept of a web platform on top of the GPU server (90-SERVER).
 
-Not the real platform: no accounts (anyone types a name), no database, no billing. It shows that
-everything a platform needs is in the orchestrator's API (openapi.yaml):
-  - list environments and capacity, start a session with a plan's limits, follow its status
-  - open the desktop with a single-use link, give the ROS 2 settings, stop or extend it
+Not the real platform: no billing, events kept in memory. Users and sessions go through the
+platform's user service (simcloud-auth-orchestrator, "simcloud-api"): it owns accounts, the login
+(JWT) and which session belongs to whom, and it starts and stops sessions in the orchestrator.
+This app is the web on top:
+  - register / log in with a password (simcloud-api /auth), the JWT kept in an httpOnly cookie
+  - start, stop and open sessions through simcloud-api (/sessions, it checks the owner)
+  - read the session's full detail, the environments and the capacity from the orchestrator
+    (openapi.yaml), only for sessions simcloud-api says are the user's; +15 min also goes there
+    because simcloud-api has no endpoint for it
   - receive the server's events (webhooks, signed with HMAC) and show them to the user
 
-The API token stays here, in the backend: the browser only talks to this app.
+Tokens stay here, in the backend: the browser only talks to this app.
 """
 import hashlib
 import hmac
@@ -22,95 +27,135 @@ from pydantic import BaseModel
 
 API = os.environ.get("SIM_API_URL", "http://sim-orchestrator:8000/v1")
 TOKEN = os.environ["SIM_API_TOKEN"]
+USERS_API = os.environ.get("SIMCLOUD_API_URL", "http://simcloud-api:8080")
 WEBHOOK_SECRET = os.environ.get("SIM_WEBHOOK_SECRET", "")
-COOKIE_SECRET = (os.environ.get("POC_SECRET") or TOKEN).encode()
-ACTIVE = "pending,queued,starting,running,stopping"
-
-# Plans the platform would sell; the server only receives the resulting limits
-PLANS = {
-    "free": {"label": "Free: 30 min, no saved files",
-             "limits": {"max_duration_minutes": 30, "idle_timeout_minutes": 10, "persistent_workspace": False}},
-    "pro": {"label": "Pro: 2 h, saved files (5 GB)",
-            "limits": {"max_duration_minutes": 120, "idle_timeout_minutes": 20,
-                       "persistent_workspace": True, "workspace_quota_mb": 5120}},
-}
+ACTIVE = {"pending", "queued", "starting", "running", "stopping"}
+COOKIE = "poc_jwt"
 
 app = FastAPI(title="Simulation platform PoC")
 api = httpx.Client(base_url=API, headers={"Authorization": f"Bearer {TOKEN}"}, timeout=15)
+users_api = httpx.Client(base_url=USERS_API, timeout=40)  # its session calls wait for the orchestrator
 events: deque[dict] = deque(maxlen=500)  # received webhooks (memory only)
 
 
-# ---------------------------------------------------------------- "login" (a signed name, no password)
-
-def _sign(user: str) -> str:
-    return hmac.new(COOKIE_SECRET, user.encode(), hashlib.sha256).hexdigest()[:32]
-
-
-def current_user(request: Request) -> str:
-    raw = request.cookies.get("poc_user", "")
-    user, _, sig = raw.rpartition(".")
-    if not user or not hmac.compare_digest(sig, _sign(user)):
-        raise HTTPException(401, "not logged in")
-    return user
-
-
-class Login(BaseModel):
-    user: str
-
-
-@app.post("/api/login")
-def login(body: Login, response: Response):
-    user = body.user.strip().lower()
-    if not (1 <= len(user) <= 64) or not all(c.isalnum() or c in "._-@" for c in user):
-        raise HTTPException(400, "use letters, numbers and . _ - @")
-    response.set_cookie("poc_user", f"{user}.{_sign(user)}", httponly=True, samesite="lax", max_age=7 * 86400)
-    return {"user": user}
-
-
-@app.post("/api/logout")
-def logout(response: Response):
-    response.delete_cookie("poc_user")
-    return {}
-
-
-# ---------------------------------------------------------------- calls to the orchestrator
-
-def call(method: str, path: str, **kw):
+def _call(client: httpx.Client, name: str, method: str, path: str, **kw):
     try:
-        r = api.request(method, path, **kw)
+        r = client.request(method, path, **kw)
     except httpx.HTTPError as e:
-        raise HTTPException(502, f"GPU server not reachable: {e}")
+        raise HTTPException(502, f"{name} not reachable: {e}")
     if r.status_code >= 400:
         try:
             err = r.json()
         except ValueError:
-            err = {"message": r.text}
-        detail = err.get("message") or err.get("detail") or r.text
+            err = {}
+        detail = err.get("message") or err.get("detail") or err.get("error") or r.text or f"{name}: HTTP {r.status_code}"
         raise HTTPException(r.status_code, detail if isinstance(detail, str) else json.dumps(detail))
     return r.json() if r.content else {}
 
 
-def my_session(user: str) -> dict | None:
-    items = call("GET", "/sessions", params={"user_id": user, "status": ACTIVE})["items"]
-    return items[0] if items else None
+def call(method: str, path: str, **kw):
+    """The orchestrator, with the service token."""
+    return _call(api, "GPU server", method, path, **kw)
+
+
+def users(method: str, path: str, jwt: str | None = None, **kw):
+    """simcloud-api, as the logged-in user (its JWT)."""
+    headers = {"Authorization": f"Bearer {jwt}"} if jwt else {}
+    return _call(users_api, "user service", method, path, headers=headers, **kw)
+
+
+# ---------------------------------------------------------------- accounts (simcloud-api /auth)
+
+def current_user(request: Request) -> tuple[str, str]:
+    """(username, jwt) of the cookie's JWT, checked by simcloud-api; 401 if missing or expired."""
+    jwt = request.cookies.get(COOKIE, "")
+    if not jwt:
+        raise HTTPException(401, "not logged in")
+    return users("GET", "/auth/me", jwt)["username"], jwt
+
+
+class Credentials(BaseModel):
+    user: str
+    password: str
+
+
+def _clean(body: Credentials) -> dict:
+    user = body.user.strip().lower()
+    if not (1 <= len(user) <= 64) or not all(c.isalnum() or c in "._-@" for c in user):
+        raise HTTPException(400, "use letters, numbers and . _ - @")
+    if not body.password:
+        raise HTTPException(400, "type a password")
+    return {"username": user, "password": body.password}
+
+
+def _log_in(creds: dict, response: Response) -> dict:
+    try:
+        jwt = users("POST", "/auth/login", json=creds)["token"]
+    except HTTPException as e:
+        if e.status_code == 401:
+            raise HTTPException(401, "wrong name or password")
+        raise
+    # The JWT lasts 24 h (simcloud-api); httpOnly: the page's scripts never see it
+    response.set_cookie(COOKIE, jwt, httponly=True, samesite="lax", max_age=24 * 3600)
+    return {"user": creds["username"]}
+
+
+@app.post("/api/register")
+def register(body: Credentials, response: Response):
+    creds = _clean(body)
+    try:
+        users("POST", "/auth/register", json=creds)
+    except HTTPException as e:
+        if e.status_code == 409:
+            raise HTTPException(409, "that name is taken")
+        raise
+    return _log_in(creds, response)
+
+
+@app.post("/api/login")
+def login(body: Credentials, response: Response):
+    return _log_in(_clean(body), response)
+
+
+@app.post("/api/logout")
+def logout(response: Response):
+    response.delete_cookie(COOKIE)
+    return {}
+
+
+# ---------------------------------------------------------------- sessions (simcloud-api + orchestrator)
+
+def my_session(jwt: str) -> dict | None:
+    """The user's active session: simcloud-api says which (and refreshes its status from the
+    orchestrator on GET /sessions/{id}); the orchestrator gives the full detail for the page."""
+    for s in sorted(users("GET", "/sessions", jwt), key=lambda s: s["id"], reverse=True):
+        if s["status"] not in ACTIVE or not s.get("orchestratorId"):
+            continue
+        s = users("GET", f"/sessions/{s['id']}", jwt)
+        if s["status"] in ACTIVE:
+            detail = call("GET", f"/sessions/{s['orchestratorId']}")
+            detail["platform_id"] = s["id"]
+            return detail
+    return None
 
 
 @app.get("/api/me")
 def me(request: Request):
-    user = current_user(request)
-    return {"user": user, "plans": {k: v["label"] for k, v in PLANS.items()}}
+    return {"user": current_user(request)[0]}
 
 
 @app.get("/api/environments")
 def environments(request: Request):
-    current_user(request)
-    return {"environments": call("GET", "/environments")["items"], "capacity": call("GET", "/capacity")}
+    _, jwt = current_user(request)
+    allowed = set(users("GET", "/worlds", jwt))  # what simcloud-api lets users start
+    items = [e for e in call("GET", "/environments")["items"] if e["id"] in allowed]
+    return {"environments": items, "capacity": call("GET", "/capacity")}
 
 
 @app.get("/api/session")
 def get_session(request: Request):
-    user = current_user(request)
-    session = my_session(user)
+    user, jwt = current_user(request)
+    session = my_session(jwt)
     workspace = None
     try:
         workspace = call("GET", f"/users/{user}/workspace")
@@ -122,50 +167,47 @@ def get_session(request: Request):
 
 class Start(BaseModel):
     environment_id: str
-    plan: str = "free"
 
 
 @app.post("/api/session")
 def start(body: Start, request: Request):
-    user = current_user(request)
-    plan = PLANS.get(body.plan)
-    if not plan:
-        raise HTTPException(400, "unknown plan")
-    return call("POST", "/sessions", json={
-        "user_id": user, "environment_id": body.environment_id,
-        "limits": plan["limits"], "metadata": {"plan": body.plan, "source": "poc-web"},
-        "queue_if_full": True,  # wait for a free place instead of "try later"
-    })
+    _, jwt = current_user(request)
+    if my_session(jwt):
+        raise HTTPException(409, "you already have a session")
+    return users("POST", "/sessions", jwt, json={"world": body.environment_id})
+
+
+def _own_session(request: Request) -> tuple[dict, str]:
+    _, jwt = current_user(request)
+    session = my_session(jwt)
+    if not session:
+        raise HTTPException(404, "no session")
+    return session, jwt
 
 
 @app.post("/api/session/desktop")
 def desktop_link(request: Request):
     """Single-use link (2 minutes) that opens the desktop and leaves a cookie for it."""
-    session = my_session(current_user(request))
-    if not session:
-        raise HTTPException(404, "no session")
-    return call("POST", f"/sessions/{session['id']}/access-token")
+    session, jwt = _own_session(request)
+    return users("POST", f"/sessions/{session['platform_id']}/desktop-link", jwt)
 
 
 @app.post("/api/session/extend")
 def extend(request: Request):
-    session = my_session(current_user(request))
-    if not session:
-        raise HTTPException(404, "no session")
+    # simcloud-api has no extend: straight to the orchestrator, for a session it says is ours
+    session, _ = _own_session(request)
     return call("POST", f"/sessions/{session['id']}/extend", json={"minutes": 15})
 
 
 @app.delete("/api/session")
 def stop(request: Request):
-    session = my_session(current_user(request))
-    if not session:
-        raise HTTPException(404, "no session")
-    return call("DELETE", f"/sessions/{session['id']}")
+    session, jwt = _own_session(request)
+    return users("DELETE", f"/sessions/{session['platform_id']}", jwt)
 
 
 @app.get("/api/events")
 def my_events(request: Request):
-    user = current_user(request)
+    user, _ = current_user(request)
     return {"events": [e for e in reversed(events) if e.get("user_id") == user][:30]}
 
 

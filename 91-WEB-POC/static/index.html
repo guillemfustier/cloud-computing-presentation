@@ -47,11 +47,13 @@
 </header>
 <main>
   <section id="login" class="card hidden">
-    <h2>Who are you?</h2>
-    <p class="muted">No password in this PoC: any name works. The real platform has accounts.</p>
+    <h2>Log in</h2>
+    <p class="muted">Accounts live in the platform's user service (simcloud-api). New here? Type a name and a password and press Create account.</p>
     <form class="row" onsubmit="doLogin(event)">
-      <input id="name" placeholder="your name or email" required autofocus>
-      <button class="primary">Enter</button>
+      <input id="name" placeholder="user name" autocomplete="username" required autofocus>
+      <input id="password" type="password" placeholder="password" autocomplete="current-password" required>
+      <button class="primary">Log in</button>
+      <button type="button" onclick="doRegister()">Create account</button>
     </form>
   </section>
 
@@ -59,7 +61,6 @@
     <h2>Choose an environment</h2>
     <div id="envs"></div>
     <div class="row" style="margin-top:14px">
-      <select id="plan"></select>
       <button id="start" class="primary" disabled onclick="startSession()">Start</button>
       <span id="capacity" class="muted"></span>
     </div>
@@ -89,7 +90,7 @@
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-let selected = null, current = null, plans = {}, envById = {};
+let selected = null, current = null, envById = {};
 // Catalogue sections, by environment tag (environments without any of these: Robotics)
 const GROUPS = [["Robotics", null], ["Geoinformatics", "geo"]];
 const isGeo = (e) => !!e && (e.tags || []).includes("geo");
@@ -107,10 +108,8 @@ const time = (iso) => iso ? new Date(iso).toLocaleTimeString() : "—";
 async function boot() {
   try {
     const me = await api("GET", "/api/me");
-    plans = me.plans;
     $("who").textContent = me.user;
     show("logout", true); show("login", false);
-    $("plan").innerHTML = Object.entries(plans).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
     await loadEnvs();
     refresh();
     setInterval(refresh, 3000);
@@ -122,7 +121,12 @@ async function boot() {
 
 async function doLogin(ev) {
   ev.preventDefault(); err();
-  try { await api("POST", "/api/login", { user: $("name").value }); location.reload(); } catch (e) { err(e); }
+  try { await api("POST", "/api/login", { user: $("name").value, password: $("password").value }); location.reload(); } catch (e) { err(e); }
+}
+async function doRegister() {
+  err();
+  if (!$("name").reportValidity() || !$("password").reportValidity()) return;
+  try { await api("POST", "/api/register", { user: $("name").value, password: $("password").value }); location.reload(); } catch (e) { err(e); }
 }
 $("logout").onclick = async () => { await api("POST", "/api/logout"); location.reload(); };
 
@@ -145,7 +149,7 @@ async function loadEnvs() {
   $("capacity").textContent = `Free now: ${capacity.slots_free} of ${capacity.slots_total} places · ${(capacity.memory_free_mb / 1024).toFixed(1)} GB RAM`
     + (gpu ? ` · ${(gpu.vram_free_mb / 1024).toFixed(1)} GB GPU` : "")
     + (capacity.sessions_queued ? ` · ${capacity.sessions_queued} waiting` : "")
-    + ". If it does not fit, your session waits in a queue.";
+    + ". If it does not fit now, try again later.";
 }
 
 function envCard(e) {
@@ -190,14 +194,14 @@ function renderSession(s, ws) {
   const env = envById[s.environment_id];
   const rows = [
     ["Environment", env ? env.name : s.environment_id],
-    ["Plan", s.metadata.plan || "—"],
+    ["Limits", `${s.limits.max_duration_minutes} min, stops after ${s.limits.idle_timeout_minutes} min unused`],
     s.queue_position ? ["Queue position", s.queue_position] : null,
     ["Started", time(s.started_at)],
     ["Ends at", time(s.expires_at)],
     s.simulator ? [isGeo(env) ? "JupyterLab" : "Simulator", s.simulator.state] : null,
     s.connections ? ["Connected", (s.connections.desktop ? "desktop" : "no desktop") + (env && !env.ros ? "" : ` · ${s.connections.ros} ROS client(s)`)] : null,
     isGeo(env) ? ["Training", "keeps the session alive while it computes on the GPU, even with the desktop closed"] : null,
-    s.limits.persistent_workspace ? ["Saved files", ws ? `${ws.size_mb ?? "?"} MB of ${s.limits.workspace_quota_mb} MB (~/workspace)` : "~/workspace"] : ["Saved files", "not in this plan"],
+    s.limits.persistent_workspace ? ["Saved files", ws ? `${ws.size_mb ?? "?"} MB of ${s.limits.workspace_quota_mb} MB (~/workspace)` : "~/workspace"] : ["Saved files", "not kept"],
   ].filter(Boolean);
   $("facts").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd style="margin:0">${String(v).replace(/</g, "&lt;")}</dd>`).join("");
   $("open").disabled = s.status !== "running";
@@ -214,7 +218,7 @@ function renderSession(s, ws) {
 
 async function startSession() {
   err(); $("start").disabled = true;
-  try { await api("POST", "/api/session", { environment_id: selected, plan: $("plan").value }); await refresh(); }
+  try { await api("POST", "/api/session", { environment_id: selected }); await refresh(); }
   catch (e) { err(e); $("start").disabled = false; }
 }
 async function openDesktop() {
