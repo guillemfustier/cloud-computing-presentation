@@ -1,2 +1,8 @@
 # Guion interno de la presentación (no forma parte de la documentación)
 **/03-Guion-presentacion.md
+.env
+*.db
+*.db-shm
+*.db-wal
+*Zone.Identifier
+__pycache__/

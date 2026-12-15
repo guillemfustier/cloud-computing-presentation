@@ -34,6 +34,10 @@ What each action calls (simcloud-api with the user's JWT; the orchestrator with 
 Neither the JWT nor the API token reaches the page's scripts: the browser only talks to this app
 (`app.py`). Code: `app.py` (FastAPI) and `static/index.html` (one page, no framework).
 
+The same app also serves the **cloud console** (`92-CLOUD-CONSOLE`, React) at `/console/`. The image
+builds it (see the `Dockerfile`), and the console calls the same `/api` routes plus a few of its own:
+`/api/nodes`, `/api/usage`, `/api/sessions/history` and `DELETE /api/workspace`.
+
 ## Run
 
 Needs the server stack running (`90-SERVER`, `docker compose up -d`), because it joins its
@@ -55,7 +59,7 @@ SIM_WEBHOOK_SECRET=<same as here>
 
 and `docker compose up -d orchestrator` in `90-SERVER`.
 
-Open `http://<server>:8090/`. The desktop opens at `https://<server>/` (self-signed certificate
+Open `http://<server>:8090/` (the PoC) or `http://<server>:8090/console/` (the console). The desktop opens at `https://<server>/` (self-signed certificate
 for now: the browser warns once).
 
 From the Internet, with the server's Cloudflare Tunnel set up (`90-SERVER/orchestrator/README.md`):

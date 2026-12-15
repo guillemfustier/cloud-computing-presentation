@@ -10,6 +10,8 @@ This app is the web on top:
     (openapi.yaml), only for sessions simcloud-api says are the user's; +15 min also goes there
     because simcloud-api has no endpoint for it
   - receive the server's events (webhooks, signed with HMAC) and show them to the user
+  - for the cloud console (92-CLOUD-CONSOLE): the nodes, the user's usage and past sessions,
+    and deleting their saved files
 
 Tokens stay here, in the backend: the browser only talks to this app.
 """
@@ -19,10 +21,12 @@ import json
 import os
 import time
 from collections import deque
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 API = os.environ.get("SIM_API_URL", "http://sim-orchestrator:8000/v1")
@@ -141,7 +145,8 @@ def my_session(jwt: str) -> dict | None:
 
 @app.get("/api/me")
 def me(request: Request):
-    return {"user": current_user(request)[0]}
+    user = current_user(request)[0]
+    return {"user": user, "username": user}
 
 
 @app.get("/api/environments")
@@ -211,6 +216,46 @@ def my_events(request: Request):
     return {"events": [e for e in reversed(events) if e.get("user_id") == user][:30]}
 
 
+# ---------------------------------------------------------------- cloud console (92-CLOUD-CONSOLE)
+# The orchestrator knows the user by the name simcloud-api gives it (user_id = username).
+
+@app.get("/api/nodes")
+def nodes(request: Request):
+    current_user(request)
+    return call("GET", "/nodes")
+
+
+@app.get("/api/usage")
+def usage(request: Request):
+    """The user's last 30 days: hours running and hours with the GPU in use, and how many sessions."""
+    user, _ = current_user(request)
+    to = datetime.now(timezone.utc)
+    u = call("GET", "/usage", params={"user_id": user, "from": (to - timedelta(days=30)).isoformat(),
+                                      "to": to.isoformat()})
+    return {"wall_hours": round(u["total"]["wall_minutes"] / 60, 1),
+            "gpu_hours": round(u["total"]["gpu_minutes"] / 60, 1),
+            "sessions": len(u["sessions"])}
+
+
+@app.get("/api/sessions/history")
+def sessions_history(request: Request):
+    user, _ = current_user(request)
+    items = call("GET", "/sessions", params={"user_id": user, "status": "stopped,failed,expired"})["items"]
+    for s in items:
+        start, stop = s.get("started_at"), s.get("stopped_at")
+        s["duration_minutes"] = (round((datetime.fromisoformat(stop) - datetime.fromisoformat(start))
+                                       .total_seconds() / 60) if start and stop else None)
+    return {"items": items}
+
+
+@app.delete("/api/workspace")
+def delete_workspace(request: Request):
+    user, _ = current_user(request)
+    if my_session(request.cookies.get(COOKIE, "")):
+        raise HTTPException(409, "stop your session first")
+    return call("DELETE", f"/users/{user}/workspace")
+
+
 # ---------------------------------------------------------------- webhooks from the server
 
 @app.post("/webhooks")
@@ -228,3 +273,16 @@ async def webhook(request: Request):
 @app.get("/")
 def index():
     return FileResponse(os.path.join(os.path.dirname(__file__), "static", "index.html"))
+
+
+# The cloud console (92-CLOUD-CONSOLE), built into the image; it calls the /api routes above
+CONSOLE = os.path.join(os.path.dirname(__file__), "static", "console")
+
+
+@app.get("/console", include_in_schema=False)
+def console_redirect():
+    return RedirectResponse("/console/")
+
+
+if os.path.isdir(CONSOLE):
+    app.mount("/console", StaticFiles(directory=CONSOLE, html=True), name="console")
