@@ -114,7 +114,8 @@ class Orchestrator:
 
     def _refresh_nodes(self, force: bool = False) -> None:
         for node in list(self.nodes.values()):
-            node.refresh(self._images(), self.clock(), self.settings.node_refresh_s, force)
+            node.refresh(self._images(), self.clock(), self.settings.node_refresh_s, force,
+                         self.settings.node_offline_refresh_s)
 
     def _node(self, row: SessionRow) -> Node | None:
         return self.nodes.get(row.node or LOCAL_NODE)
@@ -676,8 +677,11 @@ class Orchestrator:
     # ------------------------------------------------------------------ node admin
 
     def list_nodes(self) -> "list[schemas.NodeOut]":
+        # Outside the lock and not forced (the background loop refreshes the nodes too): asking a
+        # node that does not answer waits for the agent's timeout, and under the lock that held up
+        # every other call to the API
+        self._refresh_nodes()
         with self.lock, self.db() as db:
-            self._refresh_nodes(force=True)
             return self._nodes_out(self._holding(db))
 
     def add_node(self, req: schemas.AddNodeRequest) -> schemas.NodeOut:

@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     publish_host: str = ""
     # Remote GPU nodes: how often the main server asks them for their state
     node_refresh_s: float = 15.0
+    # ...and how often while one is not answering (unplugged, agent down): it stays listed as
+    # offline and comes back by itself when it answers again
+    node_offline_refresh_s: float = 60.0
 
     # Session slots. Slot k is reached on zenoh_port_base + k (the proxy forwards it to the
     # session's Zenoh router, on whichever node the session runs).

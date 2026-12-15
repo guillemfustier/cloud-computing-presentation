@@ -130,6 +130,35 @@ def test_node_down_keeps_its_sessions(cluster):
     assert new_session(cluster, user="e").status_code == 503  # local full, hermano takes no new ones
 
 
+
+def test_offline_node_is_asked_less_often(cluster):
+    """A node that does not answer (unplugged) stays listed as offline, is asked again only every
+    node_offline_refresh_s, and GET /nodes does not wait for it."""
+    add_node(cluster)
+    node = cluster.orch.nodes["hermano"]
+    working, asked = node.backend.http, []
+
+    def down(request):
+        asked.append(request.url.path)
+        return httpx.Response(503)
+
+    node.backend.http = httpx.Client(transport=httpx.MockTransport(down))
+    node.refreshed_at = 0
+    cluster.orch.tick()
+    assert not node.online and len(asked) == 1
+
+    node.refreshed_at -= cluster.orch.settings.node_refresh_s + 1  # an online node would be asked now
+    cluster.orch.tick()
+    items = {n["name"]: n for n in cluster.get("/v1/nodes").json()["items"]}
+    assert len(asked) == 1  # neither the loop nor GET /nodes asked it again
+    assert items["hermano"]["online"] is False and items["hermano"]["error"]
+
+    node.backend.http = working  # plugged in again
+    node.refreshed_at -= cluster.orch.settings.node_offline_refresh_s
+    cluster.orch.tick()
+    assert node.online and cluster.get("/v1/nodes").json()["items"][1]["online"]
+
+
 def test_workspace_stays_on_its_node(cluster):
     add_node(cluster)
     local_fits_one(cluster)

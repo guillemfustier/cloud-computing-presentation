@@ -29,9 +29,12 @@ class Node:
     def local(self) -> bool:
         return self.name == LOCAL_NODE
 
-    def refresh(self, images: list[str], now: datetime, every_s: float, force: bool = False) -> None:
-        """Ask a remote node for its state, at most every `every_s` seconds."""
-        if not self.remote or (not force and time.monotonic() - self.refreshed_at < every_s):
+    def refresh(self, images: list[str], now: datetime, every_s: float, force: bool = False,
+                offline_every_s: float | None = None) -> None:
+        """Ask a remote node for its state, at most every `every_s` seconds, or every
+        `offline_every_s` while it does not answer (each try waits for the agent's timeout)."""
+        wait = offline_every_s if offline_every_s is not None and not self.online else every_s
+        if not self.remote or (not force and time.monotonic() - self.refreshed_at < wait):
             return
         self.refreshed_at = time.monotonic()
         try:
