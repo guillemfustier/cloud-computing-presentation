@@ -18,7 +18,7 @@ ros:
     - {name: /go2/points, type: sensor_msgs/msg/PointCloud2, direction: out}
     - {name: /go2/camara, type: sensor_msgs/msg/Image, direction: out}
 runtime:
-  image: sim-desktop:0.4
+  image: sim-desktop:0.5
   profile: selkies
   gpu: true
   world: go2_parque

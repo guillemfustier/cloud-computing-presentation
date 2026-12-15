@@ -1,0 +1,64 @@
+# Despliegue de prueba de simcloud-auth-orchestrator junto al stack de 90-SERVER.
+# La API entra en la red sim-edge (llega a sim-orchestrator y el tunel llega a ella);
+# Postgres queda en una red interna, sin puertos publicados.
+#
+#   # 1. jar (sin Java en el host: con la imagen de Maven)
+#   docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/src -v "$HOME/.m2":/m2 -w /src \
+#     maven:3.9-eclipse-temurin-21 mvn -B -q -Dmaven.repo.local=/m2 -Duser.home=/tmp package -DskipTests
+#   # 2. imagen y arranque
+#   docker compose -f deploy/compose.yaml up -d --build
+#
+# deploy/.env (no en git): SIMCLOUD_ORCHESTRATOR_TOKEN (= SIM_API_TOKEN de 90-SERVER/.env)
+# y DB_PASSWORD. deploy/secrets/{private,public}.pem (no en git): claves JWT propias, las
+# del repo NO se usan.
+services:
+  api-db:
+    image: postgres:18
+    container_name: simcloud-api-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: simcloud
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+      POSTGRES_DB: production
+    volumes:
+      - api-db-data:/var/lib/postgresql
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U simcloud -d production"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build:
+      context: ..
+      dockerfile: src/main/docker/Dockerfile.jvm
+    image: simcloud-api:dev
+    container_name: simcloud-api
+    restart: unless-stopped
+    depends_on:
+      api-db: {condition: service_healthy}
+    environment:
+      SIMCLOUD_LAUNCHER: orchestrator
+      SIMCLOUD_ORCHESTRATOR_BASE_URL: http://sim-orchestrator:8000/v1
+      SIMCLOUD_ORCHESTRATOR_TOKEN: ${SIMCLOUD_ORCHESTRATOR_TOKEN:?}
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://api-db:5432/production
+      QUARKUS_DATASOURCE_USERNAME: simcloud
+      QUARKUS_DATASOURCE_PASSWORD: ${DB_PASSWORD:?}
+      SMALLRYE_JWT_SIGN_KEY_LOCATION: file:/secrets/private.pem
+      MP_JWT_VERIFY_PUBLICKEY_LOCATION: file:/secrets/public.pem
+    volumes:
+      - ./secrets/private.pem:/secrets/private.pem:ro
+      - ./secrets/public.pem:/secrets/public.pem:ro
+    ports:
+      - "127.0.0.1:8100:8080"   # solo para probar desde el servidor; fuera, por el tunel
+    networks: [internal, edge]
+
+volumes:
+  api-db-data:
+
+networks:
+  internal:
+    internal: true
+  edge:
+    name: sim-edge
+    external: true

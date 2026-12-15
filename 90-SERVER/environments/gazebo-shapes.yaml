@@ -10,7 +10,7 @@ ros:
   topics:
     - {name: /clock, type: rosgraph_msgs/msg/Clock, direction: out}
 runtime:
-  image: sim-desktop:0.4
+  image: sim-desktop:0.5
   profile: selkies
   gpu: true
   world: shapes

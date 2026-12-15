@@ -530,7 +530,7 @@ def test_workspace_names_are_safe(client):
 
 
 def test_environment_image_missing(client):
-    client.backend.missing_images.add("sim-desktop:0.4")
+    client.backend.missing_images.add("sim-desktop:0.5")
     items = {e["id"]: e for e in client.get("/v1/environments").json()["items"]}
     assert items["gazebo-shapes"]["available"] is False and items["broken"]["available"] is True
     r = new_session(client, env="gazebo-shapes")

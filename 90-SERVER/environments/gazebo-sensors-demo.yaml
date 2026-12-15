@@ -12,7 +12,7 @@ ros:
     - {name: /camera, type: sensor_msgs/msg/Image, direction: out}
     - {name: /scan, type: sensor_msgs/msg/LaserScan, direction: out}
 runtime:
-  image: sim-desktop:0.4
+  image: sim-desktop:0.5
   profile: selkies
   gpu: true
   world: sensors_demo

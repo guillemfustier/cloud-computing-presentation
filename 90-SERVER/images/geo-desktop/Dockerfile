@@ -41,8 +41,12 @@ ENV YOLO_OFFLINE=true
 
 # Notebooks: jupytext sources in the repository, notebooks in the image
 COPY spaces/ /opt/geo/spaces/
+# The build runs as root with HOME=/home/ubuntu: prefetch (matplotlib cache) and jupytext
+# (~/.local/share/jupyter) leave root-owned files there, and JupyterLab, run as the user,
+# then cannot create its runtime dir and exits. Give the whole home back to the user.
 RUN for f in /opt/geo/spaces/*/*.py; do /opt/geo/venv/bin/jupytext --to ipynb "$f" && rm "$f"; done \
- && chmod -R a+rX /opt/geo/spaces
+ && chmod -R a+rX /opt/geo/spaces \
+ && find /home/ubuntu -xdev -user root -exec chown -h 1000:1000 {} +
 COPY jupyterlab-overrides.json /opt/geo/venv/share/jupyter/lab/settings/overrides.json
 
 # JupyterLab under supervisord (like zenohd in sim-desktop), Firefox on the notebook at login

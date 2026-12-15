@@ -12,7 +12,7 @@ ros:
     - {name: /cmd_vel, type: geometry_msgs/msg/Twist, direction: in}
     - {name: /odom, type: nav_msgs/msg/Odometry, direction: out}
 runtime:
-  image: sim-desktop:0.4
+  image: sim-desktop:0.5
   profile: selkies
   gpu: true
   world: diff_drive
