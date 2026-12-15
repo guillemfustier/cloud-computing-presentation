@@ -14,7 +14,7 @@ ros:
     - {name: /g1/camara/camera_info, type: sensor_msgs/msg/CameraInfo, direction: out}
     - {name: "/g1/cmd/<joint>", type: std_msgs/msg/Float64, direction: in}
 runtime:
-  image: sim-desktop:0.4
+  image: sim-desktop:0.5
   profile: selkies
   gpu: true
   world: g1_mesa

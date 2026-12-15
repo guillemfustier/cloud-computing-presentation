@@ -47,11 +47,11 @@ Interactive docs: <http://127.0.0.1:8000/docs>.
 
 ## Run it for real
 
-1. Build the session image (once, a few minutes, about 16 GB):
+1. Build the session image (once, a few minutes, about 18 GB; it compiles Stonefish):
 
    ```bash
    docker build -t selkies-ros 99-CODE-DEMO
-   docker build -t sim-desktop:0.4 90-SERVER/images/sim-desktop
+   docker build -t sim-desktop:0.5 90-SERVER/images/sim-desktop
    ```
 
    For the geoinformatics environments (`geo-*`), also (about 15 GB, needs Internet at build time; sessions have none):
@@ -254,6 +254,7 @@ Settings: `SIM_GPU_BUSY_THRESHOLD_PCT` (10) and `SIM_GPU_BUSY_WINDOW_S` (30), th
   - Tunnel up with 4 connections (Madrid). The PoC, desktop and Grafana names answer with Cloudflare's certificate; the PoC shows the `cloudflared access tcp` command for ROS 2.
   - Desktop opened through `gpu-desktop.<domain>` from the LAN: signalling through Cloudflare, video through our coturn (1600×900).
   - From a phone on mobile data (not the LAN): PoC → session → desktop with video. The session's side of the video went to Cloudflare's TURN (`turn.cloudflare.com:3478`); the egress rules let it through and still block other ports of that address and the rest of the Internet.
+  - ROS 2 from another computer outside the LAN through the tunnel (`cloudflared access tcp` + the API's `ZENOH_CONFIG_OVERRIDE`), after Zenoh moved behind the proxy: topics listed and the robot driven with `/cmd_vel`.
   - TURN credentials made per session and revoked at stop. A session created before the key was set has only our coturn (no video from outside): sessions take the TURN list when they start.
 
 ## Measurements (RTX 3060, 16 GB RAM host)

@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>bluerov_sim_nodes</name>
+  <version>0.1.0</version>
+  <description>Helper nodes of the BlueROV2 in Stonefish (DVL as TwistStamped, simulated battery and leak sensors, gamepad and keyboard control), from inesperez03/bluerov_stonefish</description>
+  <maintainer email="noreply@example.com">SJK005 seminar team</maintainer>
+  <license>TODO: the original package declares no license</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>stonefish_ros2</depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>python3-tk</exec_depend>
+
+  <export><build_type>ament_cmake</build_type></export>
+</package>

@@ -85,7 +85,7 @@ Everything starts again by itself after a reboot.
 | Pause (e.g. to play) | Ask the server owner to disable your machine (`scripts/add-node.sh --disable <name>`): running sessions end normally and no new ones come. Or `docker compose -f node/compose.yaml stop` (sessions on it stop working) |
 | Resume | `docker compose -f node/compose.yaml --profile tailscale up -d` (without `--profile tailscale` on the same network) |
 | Update | `git pull`, then `scripts/node-setup.sh <name>` again (keeps the token) |
-| Leave for good | Tell the server owner, then `docker compose -f node/compose.yaml --profile tailscale down -v` and `docker image rm sim-desktop:0.4 selkies-ros sim-orchestrator:0.5 sim-egress:0.2` |
+| Leave for good | Tell the server owner, then `docker compose -f node/compose.yaml --profile tailscale down -v` and `docker image rm sim-desktop:0.5 selkies-ros sim-orchestrator:0.5 sim-egress:0.2` |
 | Something wrong | `docker logs sim-agent`, `docker logs sim-tailscale` |
 
 ## Owner of the main server
