@@ -235,6 +235,7 @@ Prometheus itself at <http://127.0.0.1:9090> (only from the server), keeps 30 da
   - Tunnel up with 4 connections (Madrid). The PoC, desktop and Grafana names answer with Cloudflare's certificate; the PoC shows the `cloudflared access tcp` command for ROS 2.
   - Desktop opened through `gpu-desktop.<domain>` from the LAN: signalling through Cloudflare, video through our coturn (1600×900).
   - From a phone on mobile data (not the LAN): PoC → session → desktop with video. The session's side of the video went to Cloudflare's TURN (`turn.cloudflare.com:3478`); the egress rules let it through and still block other ports of that address and the rest of the Internet.
+  - ROS 2 from another computer outside the LAN through the tunnel (`cloudflared access tcp` + the API's `ZENOH_CONFIG_OVERRIDE`), after Zenoh moved behind the proxy: topics listed and the robot driven with `/cmd_vel`.
   - TURN credentials made per session and revoked at stop. A session created before the key was set has only our coturn (no video from outside): sessions take the TURN list when they start.
 
 ## Measurements (RTX 3060, 16 GB RAM host)
