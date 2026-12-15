@@ -14,6 +14,15 @@ and history from the orchestrator. The console has no users of its own.
 **Demo mode** (the button in the header) shows made-up data from `src/demo.js`, for the
 presentation. It does not call the server.
 
+## In the server
+
+The PoC image (`../91-WEB-POC`, container `sim-poc-web`) builds the console and serves it at
+`/console/`, next to the PoC. Through the tunnel that is `https://gpu-poc.<domain>/console/`:
+
+```bash
+cd ../91-WEB-POC && docker compose up -d --build
+```
+
 ## Run it in development
 
 It needs the bridge running on `127.0.0.1:8001`, with access to the orchestrator and to simcloud-api:
@@ -33,10 +42,11 @@ npm run dev        # http://127.0.0.1:5173, Vite forwards /api to the bridge
 
 ## Known limits
 
-- The desktop only opens inside the page if the console runs on the same site as the desktop
-  (`*.guillemfustier.com`). The desktop's cookie is `SameSite=Lax`, so the browser does not send it
-  inside an iframe from another site. From `127.0.0.1`, use **Nueva pestaña** (new tab), which asks for a fresh
-  single-use link.
+- The desktop only opens inside the page when the console is on the same site as the desktop, as in
+  the server (`gpu-poc.<domain>` and `gpu-desktop.<domain>`). The desktop's cookie is
+  `SameSite=Lax`, so the browser does not send it inside an iframe from another site: in development
+  (`127.0.0.1`), use **Nueva pestaña** (new tab), which asks for a fresh single-use link.
 - Profile, plans, roles and the users panel were removed when accounts moved to simcloud-api,
   because it has none of these yet.
-- Events only reach the bridge the orchestrator sends its webhooks to (`SIM_WEBHOOK_URL`).
+- Events only reach the bridge the orchestrator sends its webhooks to (`SIM_WEBHOOK_URL`): in the
+  server, `sim-poc-web`. In development they do not arrive.

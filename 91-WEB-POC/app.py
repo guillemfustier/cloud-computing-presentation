@@ -25,7 +25,8 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 API = os.environ.get("SIM_API_URL", "http://sim-orchestrator:8000/v1")
@@ -272,3 +273,16 @@ async def webhook(request: Request):
 @app.get("/")
 def index():
     return FileResponse(os.path.join(os.path.dirname(__file__), "static", "index.html"))
+
+
+# The cloud console (92-CLOUD-CONSOLE), built into the image; it calls the /api routes above
+CONSOLE = os.path.join(os.path.dirname(__file__), "static", "console")
+
+
+@app.get("/console", include_in_schema=False)
+def console_redirect():
+    return RedirectResponse("/console/")
+
+
+if os.path.isdir(CONSOLE):
+    app.mount("/console", StaticFiles(directory=CONSOLE, html=True), name="console")

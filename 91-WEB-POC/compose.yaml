@@ -2,10 +2,13 @@
 # sim-edge network to reach the orchestrator and to receive its webhooks.
 #   cp .env.example .env    # same SIM_API_TOKEN and SIM_WEBHOOK_SECRET as 90-SERVER/.env
 #   docker compose up -d --build
-# Then http://<server>:8090/
+# Then http://<server>:8090/ (the PoC) and http://<server>:8090/console/ (the cloud console)
 services:
   poc-web:
-    build: .
+    build:
+      context: .
+      additional_contexts:
+        console-src: ../92-CLOUD-CONSOLE  # the cloud console, built into the image (/console/)
     image: sim-poc-web:0.1
     container_name: sim-poc-web
     restart: unless-stopped
