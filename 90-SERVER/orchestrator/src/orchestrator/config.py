@@ -109,6 +109,18 @@ class Settings(BaseSettings):
     # Most processes plus threads one session may have (stops a fork bomb from taking the host)
     session_pids_limit: int = 4096
 
+    # Training jobs (environments of kind training). Their sessions reach the S3 store at
+    # training_store_url; the orchestrator reads progress and results there too. Empty: no
+    # training jobs on this server.
+    training_store_url: str = ""
+    training_bucket: str = "training"
+    training_access_key: str = ""
+    training_secret_key: str = ""
+    # A job's sessions are stopped after this long, whatever they are doing
+    training_max_minutes: int = 240
+    # Actor sessions that may fail in one job before it is marked failed
+    training_max_actor_failures: int = 8
+
     # Webhooks to the web platform (optional)
     webhook_url: str | None = None
     webhook_secret: str = ""

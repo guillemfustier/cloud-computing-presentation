@@ -44,6 +44,7 @@ class LaunchSpec:
     workspace_volume: str | None = None  # mounted at environment.runtime.workspace_path
     extra_env: dict[str, str] = field(default_factory=dict)
     rtc_config: str | None = None  # TURN servers for the video (ice.py), written to /tmp/rtc.json
+    command: list[str] | None = None  # instead of the environment's (training: learner or actor)
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,9 @@ class Backend(Protocol):
     def probe(self, container_id: str, process: str | None) -> Probe | None:
         """Look inside the container: is `process` (pgrep -f pattern) alive, how many OOM kills.
         None if the container could not be inspected right now."""
+
+    def exit_code(self, container_id: str) -> int | None:
+        """Exit code of a container that has exited. None if it is running, gone or unknown."""
 
     def stop(self, container_id: str) -> None:
         """Stop and remove. Must not fail if the container is already gone."""

@@ -9,6 +9,7 @@ The project explores how to simulate robots in the cloud without needing powerfu
 | Folder | Contents |
 |---|---|
 | [`00-VAULT/`](00-VAULT/00-Index.md) | Seminar documentation (Obsidian vault); start at `00-Index.md` |
+| [`93-TRAINING/`](93-TRAINING/README.md) | Distributed training of a Unitree G1 in MuJoCo: actors and learner that only talk through an object store |
 | [`98-PRESENTATION/`](98-PRESENTATION/README.md) | The presentation, as a single self-contained HTML file |
 | [`99-CODE-DEMO/`](99-CODE-DEMO/README.md) | Code and steps to reproduce the Selkies + Gazebo + ROS 2 demo |
 

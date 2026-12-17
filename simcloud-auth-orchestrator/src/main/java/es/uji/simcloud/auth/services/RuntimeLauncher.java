@@ -4,6 +4,7 @@ import es.uji.simcloud.auth.data.SimulationSession;
 import es.uji.simcloud.auth.data.Training;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import tools.jackson.databind.JsonNode;
 
 import jakarta.inject.Inject;
 
@@ -16,8 +17,8 @@ import jakarta.inject.Inject;
  * ({@code SIMCLOUD_LAUNCHER=orchestrator}: las sesiones las crea el
  * orquestador via REST con token de servicio).
  *
- * Los trainings RL NO estan en el contrato del orquestador (90-SERVER):
- * siguen lanzandose en local (podman en el servidor, noop en el portatil).
+ * Los trainings siguen la misma regla: con el orquestador son jobs suyos
+ * (POST /jobs, 93-TRAINING); con podman, contenedores rl-&lt;id&gt; locales.
  */
 @ApplicationScoped
 public class RuntimeLauncher implements ContainerLauncher, TrainingLauncher {
@@ -64,6 +65,46 @@ public class RuntimeLauncher implements ContainerLauncher, TrainingLauncher {
         return currentTraining().isRunning(id);
     }
 
+    @Override
+    public void startTraining(Training training, String owner) {
+        currentTraining().startTraining(training, owner);
+    }
+
+    @Override
+    public JsonNode refreshTraining(Training training) {
+        return currentTraining().refreshTraining(training);
+    }
+
+    @Override
+    public void stopTraining(Training training) {
+        currentTraining().stopTraining(training);
+    }
+
+    @Override
+    public void pauseTraining(Training training) {
+        currentTraining().pauseTraining(training);
+    }
+
+    @Override
+    public void resumeTraining(Training training) {
+        currentTraining().resumeTraining(training);
+    }
+
+    @Override
+    public void scaleTraining(Training training, int actors) {
+        currentTraining().scaleTraining(training, actors);
+    }
+
+    @Override
+    public byte[] trainingVideo(Training training) {
+        return currentTraining().trainingVideo(training);
+    }
+
+    @Override
+    public byte[] trainingModel(Training training) {
+        return currentTraining().trainingModel(training);
+    }
+
     private ContainerLauncher currentSession() {
         if ("noop".equalsIgnoreCase(launcher)) {
             return noop;
@@ -74,8 +115,12 @@ public class RuntimeLauncher implements ContainerLauncher, TrainingLauncher {
         return podman;
     }
 
+    /** Con el orquestador, los trainings son jobs suyos (POST /jobs); si no, podman o noop. */
     private TrainingLauncher currentTraining() {
-        return isNoop() ? noop : podman;
+        if (isNoop()) {
+            return noop;
+        }
+        return "orchestrator".equalsIgnoreCase(launcher) ? orchestrator : podman;
     }
 
     private boolean isNoop() {

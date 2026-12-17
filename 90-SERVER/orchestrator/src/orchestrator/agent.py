@@ -81,6 +81,10 @@ def create_agent_app(settings: Settings | None = None, backend: Backend | None =
     def state(cid: str):
         return {"state": b.state(cid)}
 
+    @app.get(p + "/containers/{cid}/exit-code")
+    def exit_code(cid: str):
+        return {"exit_code": b.exit_code(cid)}
+
     @app.post(p + "/containers/{cid}/ready")
     def ready(cid: str, environment: Environment):
         return {"ready": b.ready(cid, environment)}

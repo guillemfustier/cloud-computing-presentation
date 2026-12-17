@@ -141,6 +141,12 @@ Full contract in [`openapi.yaml`](openapi.yaml). Callers are the web platform's 
 | `POST` | `/v1/sessions/{id}/access-token` | New short-lived token to open the desktop |
 | `GET` | `/v1/sessions/{id}/usage` | Usage of one session |
 | `GET` | `/v1/usage` | Usage of a user over a time range |
+| `POST` | `/v1/jobs` | Start a training job: one learner and N actor sessions of a `training` environment |
+| `GET` | `/v1/jobs`, `/v1/jobs/{id}` | Jobs; one job's sessions, progress, learning curve and result |
+| `PATCH` | `/v1/jobs/{id}` | Change the number of actors while it trains |
+| `POST` | `/v1/jobs/{id}/pause`, `/resume` | Stop its sessions keeping the checkpoint; start them again |
+| `DELETE` | `/v1/jobs/{id}` | Stop a job for good |
+| `GET` | `/v1/jobs/{id}/video`, `/model` | Video and policy of the final model |
 | `GET` | `/v1/capacity` | Free GPU / CPU / RAM, sessions running and queued |
 | `GET` | `/v1/health` | Health check |
 
@@ -156,6 +162,12 @@ Events sent from the server to the platform (webhook `POST` to a URL the platfor
 | `session.simulator_up` | Gazebo is running again |
 | `session.idle_warning` | Nobody has used the session for a while; it stops at `stops_at` unless someone connects (so the UI can warn) |
 | `usage.tick` | Usage since the previous tick, every 5 minutes for each running session and once more when it stops. The ticks of a session add up to its total (for metering) |
+
+Training jobs ([`../93-TRAINING`](../93-TRAINING/README.md)) need the training store: set
+`SIM_TRAINING_*` in `.env`, start it with `docker compose --profile training up -d` and build
+the image `sim-training:0.1`. Their sessions have no desktop and no slot, are never stopped for
+being idle, end as `completed` when their container exits with 0, run on this machine only and
+wait in the queue behind the people waiting for a desktop.
 
 ## 7. Authentication
 

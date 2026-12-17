@@ -9,8 +9,9 @@ Reparto acordado (README de 90-SERVER): **simcloud-auth posee usuarios,
 login y multi-tenancy (JWT); el orquestador posee contenedores, puertos y
 GPU.** La API ya no crea contenedores de sesión: llama a su REST con un
 token de servicio y guarda en su BD el `orchestratorId` y los datos de
-acceso que él devuelve. Los `/trainings` RL no están en su contrato y
-siguen lanzándose en local (podman/noop).
+acceso que él devuelve. Los `/trainings` también: con el orquestador cada
+training es un job suyo (`POST /v1/jobs`: un learner y N actores, 93-TRAINING);
+con podman/noop siguen siendo contenedores `rl-<id>` locales.
 
 Qué cambia respecto al original:
 
@@ -19,7 +20,9 @@ Qué cambia respecto al original:
 | `services/OrchestratorLauncher.java` | **Nuevo.** Cliente HTTP del orquestador: `POST /v1/sessions` (contrato openapi.yaml: user_id, environment_id, limits), `DELETE`, `GET` (refresh) y `POST /access-token`. Bearer con `SIM_API_TOKEN`, timeout 30 s. |
 | `services/ContainerLauncher.java` | `startSession(session, owner)` (el orquestador necesita el usuario del JWT), `stopSession(session)`, `refreshSession(session)` y `desktopLink(session)` + record `DesktopLink`. |
 | `services/PodmanLauncher.java`, `NoopLauncher.java` | Firmas nuevas; `refreshSession` no-op y `desktopLink` null (sin orquestador se entra con url+password). |
-| `services/RuntimeLauncher.java` | `simcloud.launcher = podman \| noop \| orchestrator` (sesiones); trainings siempre locales. |
+| `services/RuntimeLauncher.java` | `simcloud.launcher = podman \| noop \| orchestrator` (sesiones y trainings). |
+| `services/OrchestratorLauncher.java`, `TrainingLauncher.java` | Trainings como jobs del orquestador: crear, refrescar (estado, éxito, reward, error), pausar, reanudar, escalar actores, parar, vídeo y modelo. |
+| `resources/TrainingResource.java`, `data/Training.java` | Columnas `orchestratorJobId`, `actors`, `successRate`, `error`; `GET /{id}` devuelve el detalle del job (`job`: progreso, curva, resultado); endpoints `DELETE /{id}`, `PATCH /{id}`, `POST /{id}/pause`, `/resume`, `GET /{id}/video`. |
 | `data/SimulationSession.java` | Columnas nuevas: `orchestratorId`, `desktopUrl`, `zenohEndpoint`, `zenohUser`, `zenohPassword`, `zenohConfig`. |
 | `resources/SessionResource.java` | `GET /{id}` refresca desde el orquestador (como `TrainingResource.refresh`), respuesta con credenciales Zenoh, endpoint nuevo `POST /{id}/desktop-link` (enlace de un solo uso; 409 con podman/noop). |
 | `application.properties` | `simcloud.orchestrator.base-url/token/max-duration-minutes/idle-timeout-minutes`; `worlds` = ids de entorno del catálogo (`gazebo-diff-drive`, ..., y los de geoinformática `geo-*`, sin ROS 2: sin datos Zenoh) en modo orchestrator; perfiles dev/test siguen con noop + nombres de la demo. |
@@ -50,7 +53,7 @@ curl http://localhost:8080/sessions/0 -H "Authorization: Bearer $TOKEN"   # refr
 curl -X DELETE http://localhost:8080/sessions/0 -H "Authorization: Bearer $TOKEN"
 ```
 
-Tests: 26 (auth 6 + sessions 8 + trainings 7 + orchestrator 5 contra un
+Tests: 34 (auth 6 + sessions 8 + trainings 10 + orchestrator 10 contra un
 stub HTTP del contrato, sin orquestador real). Como en el original:
 `TESTCONTAINERS_RYUK_DISABLED=true ./mvnw test` (colima).
 
@@ -103,9 +106,13 @@ register/login. Cada recurso filtra SIEMPRE por `owner = usuario del token`
 | GET | /sessions/{id} | Detalle (404 si no es tuya o no existe) |
 | DELETE | /sessions/{id} | Para el contenedor, status=stopped (204; idempotente) |
 | GET | /trainings | Tus trabajos RL |
-| POST | /trainings | Body `{"algorithm":"PPO","env":"diff_drive","steps":20000}` → 201 |
-| GET | /trainings/{id} | Estado refrescado (running/done/failed), reward y progreso |
-| GET | /trainings/{id}/model | Descarga el .zip entrenado (404 si aún no existe) |
+| POST | /trainings | Body `{"algorithm":"PPO","env":"g1-reach-training","steps":3000000,"actors":4}` → 201 |
+| GET | /trainings/{id} | Estado refrescado, reward, éxito y, con el orquestador, `job` (progreso, curva, resultado) |
+| PATCH | /trainings/{id} | Body `{"actors":6}`: cambia los actores mientras entrena |
+| POST | /trainings/{id}/pause, /resume | Pausa (guarda checkpoint, libera CPU) y reanuda |
+| DELETE | /trainings/{id} | Para el training |
+| GET | /trainings/{id}/video | Vídeo del modelo final (404 si aún no existe) |
+| GET | /trainings/{id}/model | Descarga el modelo (.npz con el orquestador, .zip con podman; 404 si aún no existe) |
 
 Respuesta de `POST /sessions` (puertos derivados del id, plan sección 5):
 

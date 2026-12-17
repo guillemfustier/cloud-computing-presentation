@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Simulation Server Orchestrator API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     Contract between the web platform (accounts, plans, UI, billing) and the GPU server
     (sessions, resources, usage). Draft for team discussion; see README.md for the design.
@@ -21,6 +21,11 @@ tags:
   - name: workspaces
   - name: usage
   - name: system
+  - name: jobs
+    description: >
+      Training jobs (environments of kind `training`): one learner and N actor sessions that
+      only talk through the training store (S3). Sessions without desktop or Zenoh port; they
+      wait in the queue after the people waiting for a desktop.
   - name: nodes
     description: >
       GPU machines sessions run on. Admin only: the platform does not need these (sessions are
@@ -354,6 +359,184 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /jobs:
+    post:
+      tags: [jobs]
+      summary: Start a training job
+      description: >
+        Creates the learner session now and the actor sessions after it. They start if they
+        fit, else they wait in the queue. One active job per user (409 `concurrent_limit`).
+        503 `training_unavailable` if the server has no training store.
+      operationId: createJob
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateJobRequest' }
+      responses:
+        '201':
+          description: Job created (status `queued` until the learner runs)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The user already has a training running
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: No training store, or the image is not on the server
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    get:
+      tags: [jobs]
+      summary: List training jobs, newest first
+      operationId: listJobs
+      parameters:
+        - { name: user_id, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200':
+          description: Jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /jobs/{jobId}:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [jobs]
+      summary: State, sessions, progress, learning curve and result of a job
+      operationId: getJob
+      responses:
+        '200':
+          description: Job with its learning curve
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [jobs]
+      summary: Change the number of actors while it trains
+      description: New actors join at the next version of the policy; removed ones simply stop.
+      operationId: scaleJob
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [actors]
+              properties:
+                actors: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [jobs]
+      summary: Stop a job for good (status `stopped`)
+      operationId: stopJob
+      responses:
+        '202':
+          description: Job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /jobs/{jobId}/pause:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      tags: [jobs]
+      summary: Stop its sessions, keeping the checkpoint (frees the CPUs)
+      description: The learner saves a checkpoint every iteration; resume continues from it.
+      operationId: pauseJob
+      responses:
+        '200':
+          description: Job (status `paused`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The job is not queued or running
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /jobs/{jobId}/resume:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    post:
+      tags: [jobs]
+      summary: Start a paused job again, from its checkpoint
+      operationId: resumeJob
+      responses:
+        '200':
+          description: Job (status `queued`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The job is not paused, or the user has another one running
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /jobs/{jobId}/video:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [jobs]
+      summary: Video of the final policy (once evaluated)
+      operationId: getJobVideo
+      responses:
+        '200':
+          description: MP4
+          content:
+            video/mp4: {}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /jobs/{jobId}/model:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [jobs]
+      summary: Last published policy (NumPy .npz, header X-Policy-Version)
+      operationId: getJobModel
+      responses:
+        '200':
+          description: Policy
+          content:
+            application/octet-stream: {}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /capacity:
     get:
       tags: [system]
@@ -486,6 +669,11 @@ components:
       in: path
       required: true
       schema: { type: string, example: 'ses_7f3a9c' }
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      schema: { type: string, example: 'job_5a9c3e04c070' }
     EnvironmentId:
       name: environmentId
       in: path
@@ -540,8 +728,10 @@ components:
         description: { type: string }
         kind:
           type: string
-          enum: [desktop, headless]
-          description: '`desktop` = streamed GUI (today). `headless` = batch job (future).'
+          enum: [desktop, headless, training]
+          description: >
+            `desktop` = streamed GUI. `headless` = batch job (future). `training` = started
+            with POST /jobs, not POST /sessions (400 there).
         thumbnail_url: { type: [string, 'null'] }
         tags:
           type: array
@@ -552,6 +742,18 @@ components:
             notebooks, no ROS 2), so the platform can show them in their own section.
         resources:
           $ref: '#/components/schemas/Resources'
+        training:
+          description: Only for kind `training`. Resources are one actor's.
+          oneOf:
+            - type: object
+              properties:
+                algorithm: { type: string, example: PPO }
+                learner: { $ref: '#/components/schemas/Resources' }
+                default_actors: { type: integer, example: 4 }
+                max_actors: { type: integer, example: 8 }
+                default_steps: { type: integer, example: 3000000 }
+                max_steps: { type: integer, example: 10000000 }
+            - type: 'null'
         available:
           type: boolean
           description: The environment's image is on the server. If false, creating a session answers 503 `environment_unavailable`.
@@ -632,7 +834,92 @@ components:
 
     StopReason:
       type: string
-      enum: [user, expired, idle, quota_exceeded, admin, error]
+      enum: [user, expired, idle, quota_exceeded, admin, error, completed, paused]
+      description: '`completed` and `paused`: sessions of training jobs (their container ended its work, or the job was paused).'
+
+    CreateJobRequest:
+      type: object
+      required: [user_id, environment_id]
+      properties:
+        user_id: { type: string, maxLength: 128 }
+        environment_id: { type: string, example: 'g1-reach-training' }
+        actors: { type: integer, minimum: 1, description: "Default: the environment's default_actors" }
+        total_steps: { type: integer, minimum: 1, description: "Default: the environment's default_steps" }
+        metadata:
+          type: object
+          additionalProperties: { type: string }
+
+    Job:
+      type: object
+      required: [id, user_id, environment_id, status, actors, total_steps, algorithm, created_at, sessions]
+      properties:
+        id: { type: string, example: 'job_5a9c3e04c070' }
+        user_id: { type: string }
+        environment_id: { type: string }
+        status:
+          type: string
+          enum: [queued, running, evaluating, completed, paused, stopped, failed]
+          description: '`evaluating`: training done, the learner tests the final policy and records the video.'
+        error: { type: [string, 'null'] }
+        actors: { type: integer, description: Actor sessions wanted }
+        total_steps: { type: integer }
+        algorithm: { type: string, example: PPO }
+        created_at: { type: string, format: date-time }
+        started_at: { type: [string, 'null'], format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+        sessions:
+          type: object
+          properties:
+            learner: { type: [string, 'null'], description: Status of the learner session }
+            actors_running: { type: integer }
+            actors_starting: { type: integer }
+        progress:
+          description: Last iteration of the learner (null before the first one)
+          oneOf:
+            - type: object
+              properties:
+                version: { type: integer }
+                env_steps: { type: integer }
+                wall_s: { type: number }
+                steps_per_s: { type: number }
+                actors: { type: integer, description: Actors that sent experience in that iteration }
+                mean_return: { type: [number, 'null'] }
+                success_rate: { type: [number, 'null'] }
+                wait_s: { type: number, description: Time waiting for experience }
+                train_s: { type: number, description: Time training the network }
+            - type: 'null'
+        result:
+          description: Evaluation of the final policy on new targets, without exploration noise
+          oneOf:
+            - type: object
+              properties:
+                version: { type: integer }
+                episodes: { type: integer }
+                success_rate: { type: number }
+                median_final_distance_m: { type: [number, 'null'] }
+                video: { type: boolean }
+            - type: 'null'
+        metadata:
+          type: object
+          additionalProperties: { type: string }
+
+    JobDetail:
+      allOf:
+        - $ref: '#/components/schemas/Job'
+        - type: object
+          properties:
+            history:
+              type: array
+              description: Learning curve, at most ~200 points
+              items:
+                type: object
+                properties:
+                  env_steps: { type: integer }
+                  wall_s: { type: number }
+                  mean_return: { type: [number, 'null'] }
+                  success_rate: { type: [number, 'null'] }
+                  steps_per_s: { type: number }
+                  actors: { type: integer }
 
     Session:
       type: object

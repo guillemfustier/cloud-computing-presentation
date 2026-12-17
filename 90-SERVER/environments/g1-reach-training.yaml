@@ -1,0 +1,24 @@
+# Training job (POST /v1/jobs), not a desktop: the Unitree G1 learns to reach a point with its
+# right hand (MuJoCo, PPO). One learner session plus N actor sessions, which only talk through
+# the training store (SIM_TRAINING_*). Image: docker build -t sim-training:0.1 93-TRAINING
+# Measured on a laptop (16 threads): 8 actors reach ~65 % success in 3.5 M steps, ~7 min.
+id: g1-reach-training
+name: "Training: G1 reaches a target"
+description: "A Unitree G1 learns with PPO to reach random points with its right hand. Distributed: one learner and up to 8 actors."
+kind: training
+tags: [training, mujoco, ppo, unitree, g1]
+resources: {cpus: 1, memory_mb: 1024, vram_mb: 0}  # one actor
+ros: null
+training:
+  algorithm: PPO
+  learner: {cpus: 4, memory_mb: 3072, vram_mb: 0}
+  learner_command: ["python", "-m", "trainer.learner"]
+  actor_command: ["python", "-m", "trainer.actor"]
+  default_actors: 4
+  max_actors: 8
+  default_steps: 3000000
+  max_steps: 10000000
+runtime:
+  image: sim-training:0.1
+  profile: plain
+  gpu: false

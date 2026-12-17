@@ -1,51 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Activity, Box, Server, HardDrive, LogOut, Play, Search, Maximize2, ExternalLink, Clock, Square, Copy, Check, Trash2, Cloud, Cpu, Radio, X } from 'lucide-react'
+import { Activity, Box, BrainCircuit, Server, HardDrive, LogOut, Play, Search, Maximize2, ExternalLink, Clock, Square, Trash2, Cloud, Cpu, Radio, X } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from './api'
 import * as demo from './demo'
-
-const cls = (...c) => c.filter(Boolean).join(' ')
-const pick = (o, ...keys) => { for (const k of keys) if (o?.[k] != null) return o[k]; return undefined }
-const pct = (a, b) => (b ? Math.min(100, Math.round((a / b) * 100)) : 0)
-// Repite load() cada `ms` desde que termina la anterior: con setInterval, si el servidor tarda más
-// que el intervalo, las peticiones se acumulan
-function usePoll(load, ms) {
-  useEffect(() => {
-    let alive = true, timer
-    const tick = async () => { await load(); if (alive) timer = setTimeout(tick, ms) }
-    tick()
-    return () => { alive = false; clearTimeout(timer) }
-  }, [load, ms])
-}
-
-function Card({ className, children }) {
-  return <div className={cls('rounded-xl border border-edge bg-panel p-4', className)}>{children}</div>
-}
-function Bar({ label, value, color = 'bg-cyan-400' }) {
-  return (
-    <div className="mb-2">
-      <div className="mb-1 flex justify-between text-xs text-slate-400"><span>{label}</span><span>{value}%</span></div>
-      <div className="h-2 rounded bg-slate-800"><div className={cls('h-2 rounded transition-all', color, value > 90 && '!bg-rose-500')} style={{ width: `${value}%` }} /></div>
-    </div>
-  )
-}
-function Kpi({ icon: Icon, label, value, accent }) {
-  return (
-    <Card className="flex items-center gap-3">
-      <div className={cls('rounded-lg p-2', accent)}><Icon size={20} /></div>
-      <div><div className="text-2xl font-semibold">{value ?? '—'}</div><div className="text-xs text-slate-400">{label}</div></div>
-    </Card>
-  )
-}
-function CopyBtn({ text }) {
-  const [ok, setOk] = useState(false)
-  return (
-    <button onClick={() => { navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1500) }}
-      className="flex items-center gap-1 rounded bg-slate-800 px-2 py-1 text-xs hover:bg-slate-700">
-      {ok ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}{ok ? 'Copiado' : 'Copiar'}
-    </button>
-  )
-}
+import Training from './Training'
+import { Bar, Card, CopyBtn, Kpi } from './ui'
+import { cls, pct, pick, usePoll } from './util'
 
 /* ---------------- Login / Registro ---------------- */
 function Login({ onDone }) {
@@ -324,7 +284,7 @@ function Workspace({ demoMode }) {
    roles, planes ni cambio de contraseña (estaban en la base SQLite del puente, commit 3f7d17b). */
 
 /* ---------------- Shell ---------------- */
-const NAV = [['infra', Server, 'Infraestructura'], ['catalog', Box, 'Catálogo'], ['studio', Activity, 'Estudio activo'], ['ws', HardDrive, 'Workspace']]
+const NAV = [['infra', Server, 'Infraestructura'], ['catalog', Box, 'Catálogo'], ['studio', Activity, 'Estudio activo'], ['train', BrainCircuit, 'Entrenamientos'], ['ws', HardDrive, 'Workspace']]
 
 export default function App() {
   const [me, setMe] = useState(undefined)
@@ -358,6 +318,7 @@ export default function App() {
           {view === 'infra' && <Infra demoMode={demoMode} />}
           {view === 'catalog' && <Catalog demoMode={demoMode} onLaunched={(s) => { if (s) setDemoSess(s); setView('studio') }} />}
           {view === 'studio' && <Studio demoMode={demoMode} demoSess={demoSess} envs={envs} onEnded={() => setDemoSess(null)} />}
+          {view === 'train' && <Training demoMode={demoMode} />}
           {view === 'ws' && <Workspace demoMode={demoMode} />}
         </main>
       </div>

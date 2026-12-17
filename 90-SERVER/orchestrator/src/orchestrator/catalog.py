@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class Resources(BaseModel):
@@ -49,20 +49,42 @@ class Runtime(BaseModel):
         return self.watch_process or ("gz sim" if self.world else None)
 
 
+class TrainingSpec(BaseModel):
+    """kind: training. A training job is one learner session plus N actor sessions of the same
+    image, which only talk through the training store (S3). `resources` above is one actor's."""
+
+    learner: Resources
+    learner_command: list[str]
+    actor_command: list[str]
+    default_actors: int = Field(default=4, ge=1)
+    max_actors: int = Field(default=8, ge=1)
+    default_steps: int = Field(default=3_000_000, ge=1)
+    max_steps: int = Field(default=20_000_000, ge=1)
+    algorithm: str = "PPO"
+
+
 class Environment(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")
     name: str
     description: str = ""
-    kind: Literal["desktop", "headless"] = "desktop"
+    kind: Literal["desktop", "headless", "training"] = "desktop"
     thumbnail_url: str | None = None
     tags: list[str] = []
     resources: Resources
     # null: the environment has no ROS 2 (no Zenoh endpoint is offered, e.g. geoinformatics)
     ros: RosInfo | None = RosInfo()
     runtime: Runtime
+    training: TrainingSpec | None = None
+
+    @model_validator(mode="after")
+    def _training_needs_spec(self):
+        if (self.kind == "training") != (self.training is not None):
+            raise ValueError("kind: training and the training section go together")
+        return self
 
     def public(self) -> dict:
-        return self.model_dump(exclude={"runtime"})
+        # The commands are how the server runs it, not something the platform needs
+        return self.model_dump(exclude={"runtime": True, "training": {"learner_command", "actor_command"}})
 
 
 class Catalog:

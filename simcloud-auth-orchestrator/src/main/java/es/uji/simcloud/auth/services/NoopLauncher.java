@@ -57,4 +57,32 @@ public class NoopLauncher implements ContainerLauncher, TrainingLauncher {
     public boolean isRunning(int id) {
         return runningTrainings.contains(id);
     }
+
+    @Override
+    public void stopTraining(Training training) {
+        runningTrainings.remove(training.id);
+        training.status = "stopped";
+        LOG.infof("[noop] simularia: parar el training %d", training.id);
+    }
+
+    @Override
+    public void pauseTraining(Training training) {
+        if (!"running".equals(training.status) && !"queued".equals(training.status)) {
+            throw new IllegalStateException("training is " + training.status);
+        }
+        training.status = "paused";
+    }
+
+    @Override
+    public void resumeTraining(Training training) {
+        if (!"paused".equals(training.status)) {
+            throw new IllegalStateException("training is " + training.status);
+        }
+        training.status = "running";
+    }
+
+    @Override
+    public void scaleTraining(Training training, int actors) {
+        training.actors = actors;
+    }
 }

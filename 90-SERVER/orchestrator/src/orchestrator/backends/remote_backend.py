@@ -91,6 +91,12 @@ class RemoteBackend:
             return None
         return Probe(**d) if d else None
 
+    def exit_code(self, container_id: str) -> int | None:
+        try:
+            return self._call("GET", f"/containers/{container_id}/exit-code")["exit_code"]
+        except (NodeUnavailable, httpx.HTTPStatusError):  # agents older than training jobs: unknown
+            return None
+
     def stop(self, container_id: str) -> None:
         try:
             self._call("DELETE", f"/containers/{container_id}", timeout=30)  # Docker waits up to 10 s

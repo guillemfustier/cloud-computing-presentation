@@ -226,6 +226,25 @@ services:
       - /dev/disk/:/dev/disk:ro
     networks: [edge]
 
+  # S3 store of the training jobs (profile "training", 93-TRAINING): their learner and actors
+  # exchange everything here, and the orchestrator reads progress, results and videos. On the
+  # sessions network so job sessions reach it as sim-store:9000; any session can reach the port,
+  # but only job sessions get the credentials (users cannot run code in them).
+  store:
+    profiles: [training]
+    image: rustfs/rustfs:1.0.7
+    container_name: sim-store
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${SIM_TRAINING_ACCESS_KEY:?set SIM_TRAINING_ACCESS_KEY in .env}
+      RUSTFS_SECRET_KEY: ${SIM_TRAINING_SECRET_KEY:?set SIM_TRAINING_SECRET_KEY in .env}
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "127.0.0.1:${SIM_STORE_CONSOLE_PORT:-9001}:9001"  # web console, only on the server itself
+    volumes:
+      - store-data:/data
+    networks: [edge, sessions]
+
 networks:
   # Proxy <-> orchestrator (and monitoring)
   edge:
@@ -243,6 +262,7 @@ networks:
         - subnet: 172.30.0.0/16
 
 volumes:
+  store-data:
   tailscale-state:
   orchestrator-data:
   routes:

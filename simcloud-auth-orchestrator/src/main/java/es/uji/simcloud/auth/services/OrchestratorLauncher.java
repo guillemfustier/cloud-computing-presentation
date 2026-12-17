@@ -1,6 +1,7 @@
 package es.uji.simcloud.auth.services;
 
 import es.uji.simcloud.auth.data.SimulationSession;
+import es.uji.simcloud.auth.data.Training;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -23,11 +24,12 @@ import java.util.Map;
  * ({@code SIM_API_TOKEN}). Es la "solucion A" de la integracion: simcloud-auth
  * posee usuarios y JWT; el orquestador posee contenedores, puertos y GPU.
  *
- * Los trainings RL NO estan en el contrato del orquestador: siguen
- * lanzandose en local (ver {@link RuntimeLauncher}).
+ * Los trainings tambien van al orquestador: cada uno es un job (POST /jobs) de un
+ * entorno de tipo training, con un learner y N actores (93-TRAINING del repo del
+ * seminario). Aqui se guarda quien es el dueno; el orquestador, el resto.
  */
 @ApplicationScoped
-public class OrchestratorLauncher implements ContainerLauncher {
+public class OrchestratorLauncher implements ContainerLauncher, TrainingLauncher {
 
     private static final Logger LOG = Logger.getLogger(OrchestratorLauncher.class);
 
@@ -130,6 +132,138 @@ public class OrchestratorLauncher implements ContainerLauncher {
                 n.hasNonNull("expires_at") ? java.time.Instant.parse(n.get("expires_at").asText()) : null);
     }
 
+    // ------------------------------------------------------------------ trainings (jobs)
+
+    /**
+     * POST /jobs {user_id, environment_id, actors, total_steps}: el owner y el entorno como en
+     * las sesiones. Rellena el id del job, su estado y los actores que pidio.
+     */
+    @Override
+    public void startTraining(Training training) {
+        startTraining(training, training.owner.username);
+    }
+
+    @Override
+    public void startTraining(Training training, String owner) {
+        java.util.Map<String, Object> req = new java.util.HashMap<>();
+        req.put("user_id", owner);
+        req.put("environment_id", training.env);
+        req.put("total_steps", training.steps);
+        req.put("metadata", Map.of("platform_training_id", String.valueOf(training.id)));
+        if (training.actors != null) {
+            req.put("actors", training.actors);
+        }
+        JsonNode n = call("POST", "/jobs", mapper.writeValueAsString(req));
+        training.orchestratorJobId = n.path("id").asText(null);
+        training.status = n.path("status").asText("queued");
+        training.actors = n.path("actors").asInt(training.actors == null ? 1 : training.actors);
+        LOG.infof("Training %d creado en el orquestador como %s (%s, %d actores, %d pasos)",
+                training.id, training.orchestratorJobId, training.env, training.actors, training.steps);
+    }
+
+    /** Los jobs no son contenedores rl-<id>: su estado viene de refreshTraining. */
+    @Override
+    public boolean isRunning(int id) {
+        return false;
+    }
+
+    @Override
+    public JsonNode refreshTraining(Training training) {
+        if (training.orchestratorJobId == null) {
+            return null;
+        }
+        JsonNode job = call("GET", "/jobs/" + training.orchestratorJobId, null);
+        copyJob(training, job);
+        return job;
+    }
+
+    @Override
+    public void stopTraining(Training training) {
+        copyJob(training, call("DELETE", "/jobs/" + jobId(training), null));
+    }
+
+    @Override
+    public void pauseTraining(Training training) {
+        copyJob(training, call("POST", "/jobs/" + jobId(training) + "/pause", null));
+    }
+
+    @Override
+    public void resumeTraining(Training training) {
+        copyJob(training, call("POST", "/jobs/" + jobId(training) + "/resume", null));
+    }
+
+    @Override
+    public void scaleTraining(Training training, int actors) {
+        copyJob(training, call("PATCH", "/jobs/" + jobId(training),
+                mapper.writeValueAsString(Map.of("actors", actors))));
+    }
+
+    @Override
+    public byte[] trainingVideo(Training training) {
+        return training.orchestratorJobId == null ? null
+                : callBytes("/jobs/" + training.orchestratorJobId + "/video");
+    }
+
+    @Override
+    public byte[] trainingModel(Training training) {
+        return training.orchestratorJobId == null ? null
+                : callBytes("/jobs/" + training.orchestratorJobId + "/model");
+    }
+
+    private static String jobId(Training training) {
+        if (training.orchestratorJobId == null) {
+            throw new IllegalStateException("training " + training.id + " has no job in the orchestrator");
+        }
+        return training.orchestratorJobId;
+    }
+
+    /** Estado, actores, exito, reward y error del job en el Training persistido. */
+    private static void copyJob(Training t, JsonNode job) {
+        if (job == null) {
+            return;
+        }
+        t.status = job.path("status").asText(t.status);
+        if (job.hasNonNull("actors")) {
+            t.actors = job.get("actors").asInt();
+        }
+        JsonNode progress = job.path("progress");
+        if (progress.hasNonNull("success_rate")) {
+            t.successRate = progress.get("success_rate").asDouble();
+        }
+        if (progress.hasNonNull("mean_return")) {
+            t.reward = progress.get("mean_return").asDouble();
+        }
+        JsonNode result = job.path("result");
+        if (result.hasNonNull("success_rate")) {
+            t.successRate = result.get("success_rate").asDouble();  // the final evaluation wins
+        }
+        t.error = job.hasNonNull("error") ? job.get("error").asText() : null;
+    }
+
+    /** GET binario (video, modelo); null si el orquestador dice 404. */
+    private byte[] callBytes(String path) {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + path))
+                .timeout(Duration.ofSeconds(120))
+                .header("Authorization", "Bearer " + token)
+                .GET().build();
+        HttpResponse<byte[]> r;
+        try {
+            r = http.send(req, HttpResponse.BodyHandlers.ofByteArray());
+        } catch (IOException e) {
+            throw new IllegalStateException("orchestrator inalcanzable en " + baseUrl + ": " + e.getMessage(), e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrumpido llamando al orquestador", e);
+        }
+        if (r.statusCode() == 404) {
+            return null;
+        }
+        if (r.statusCode() / 100 != 2) {
+            throw new IllegalStateException("orchestrator " + r.statusCode());
+        }
+        return r.body();
+    }
+
     /** Escritorio y credenciales Zenoh del Session del orquestador (si ya corren). */
     private void copyAccess(SimulationSession s, JsonNode n) {
         JsonNode desktop = n.path("desktop");
@@ -191,6 +325,9 @@ public class OrchestratorLauncher implements ContainerLauncher {
             JsonNode n = mapper.readTree(body);
             if (n.hasNonNull("detail")) {
                 return n.get("detail").asText();
+            }
+            if (n.hasNonNull("message")) {  // the orchestrator's errors: {"code", "message"}
+                return n.get("message").asText();
             }
         } catch (RuntimeException ignored) {
             // no era JSON: se devuelve un recorte tal cual

@@ -12,6 +12,9 @@ This app is the web on top:
   - receive the server's events (webhooks, signed with HMAC) and show them to the user
   - for the cloud console (92-CLOUD-CONSOLE): the nodes, the user's usage and past sessions,
     and deleting their saved files
+  - training jobs (93-TRAINING) through simcloud-api /trainings, which checks the owner and
+    starts them in the orchestrator (/jobs): start, follow, scale, pause, resume, stop, and the
+    final video and model
 
 Tokens stay here, in the backend: the browser only talks to this app.
 """
@@ -213,7 +216,9 @@ def stop(request: Request):
 @app.get("/api/events")
 def my_events(request: Request):
     user, _ = current_user(request)
-    return {"events": [e for e in reversed(events) if e.get("user_id") == user][:30]}
+    # Sessions of training jobs (learner, actors) are not the user's desktop: left out
+    mine = [e for e in reversed(events) if e.get("user_id") == user and not (e.get("metadata") or {}).get("job_id")]
+    return {"events": mine[:30]}
 
 
 # ---------------------------------------------------------------- cloud console (92-CLOUD-CONSOLE)
@@ -241,6 +246,7 @@ def usage(request: Request):
 def sessions_history(request: Request):
     user, _ = current_user(request)
     items = call("GET", "/sessions", params={"user_id": user, "status": "stopped,failed,expired"})["items"]
+    items = [s for s in items if not s.get("metadata", {}).get("job_id")]  # trainings have their own view
     for s in items:
         start, stop = s.get("started_at"), s.get("stopped_at")
         s["duration_minutes"] = (round((datetime.fromisoformat(stop) - datetime.fromisoformat(start))
@@ -254,6 +260,102 @@ def delete_workspace(request: Request):
     if my_session(request.cookies.get(COOKIE, "")):
         raise HTTPException(409, "stop your session first")
     return call("DELETE", f"/users/{user}/workspace")
+
+
+# ---------------------------------------------------------------- training jobs (simcloud-api /trainings)
+
+def users_raw(path: str, jwt: str) -> httpx.Response:
+    """A file from simcloud-api (video, model), passed through as it comes."""
+    try:
+        r = users_api.get(path, headers={"Authorization": f"Bearer {jwt}"}, timeout=120)
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"user service not reachable: {e}")
+    if r.status_code >= 400:
+        raise HTTPException(r.status_code, "not available")
+    return r
+
+
+@app.get("/api/trainings/environments")
+def training_environments(request: Request):
+    """Environments of kind training, with their limits (actors, steps)."""
+    current_user(request)
+    items = [e for e in call("GET", "/environments")["items"] if e.get("kind") == "training"]
+    return {"environments": items}
+
+
+class StartTraining(BaseModel):
+    environment_id: str
+    actors: int | None = None
+    steps: int | None = None
+
+
+@app.get("/api/trainings")
+def trainings(request: Request):
+    _, jwt = current_user(request)
+    return {"items": users("GET", "/trainings", jwt)}
+
+
+@app.post("/api/trainings")
+def start_training(body: StartTraining, request: Request):
+    _, jwt = current_user(request)
+    env = next((e for e in call("GET", "/environments")["items"] if e["id"] == body.environment_id and e.get("kind") == "training"), None)
+    if env is None:
+        raise HTTPException(404, "unknown training environment")
+    t = env["training"]
+    return users("POST", "/trainings", jwt, json={
+        "algorithm": t.get("algorithm", "PPO"),
+        "env": env["id"],
+        "steps": body.steps or t["default_steps"],
+        "actors": body.actors or t["default_actors"],
+    })
+
+
+@app.get("/api/trainings/{tid}")
+def training(tid: int, request: Request):
+    _, jwt = current_user(request)
+    return users("GET", f"/trainings/{tid}", jwt)
+
+
+class ScaleTraining(BaseModel):
+    actors: int
+
+
+@app.patch("/api/trainings/{tid}")
+def scale_training(tid: int, body: ScaleTraining, request: Request):
+    _, jwt = current_user(request)
+    return users("PATCH", f"/trainings/{tid}", jwt, json={"actors": body.actors})
+
+
+@app.post("/api/trainings/{tid}/pause")
+def pause_training(tid: int, request: Request):
+    _, jwt = current_user(request)
+    return users("POST", f"/trainings/{tid}/pause", jwt)
+
+
+@app.post("/api/trainings/{tid}/resume")
+def resume_training(tid: int, request: Request):
+    _, jwt = current_user(request)
+    return users("POST", f"/trainings/{tid}/resume", jwt)
+
+
+@app.delete("/api/trainings/{tid}")
+def stop_training(tid: int, request: Request):
+    _, jwt = current_user(request)
+    return users("DELETE", f"/trainings/{tid}", jwt)
+
+
+@app.get("/api/trainings/{tid}/video")
+def training_video(tid: int, request: Request):
+    _, jwt = current_user(request)
+    return Response(users_raw(f"/trainings/{tid}/video", jwt).content, media_type="video/mp4")
+
+
+@app.get("/api/trainings/{tid}/model")
+def training_model(tid: int, request: Request):
+    _, jwt = current_user(request)
+    r = users_raw(f"/trainings/{tid}/model", jwt)
+    return Response(r.content, media_type="application/octet-stream",
+                    headers={"Content-Disposition": r.headers.get("Content-Disposition", f'attachment; filename="training-{tid}.npz"')})
 
 
 # ---------------------------------------------------------------- webhooks from the server

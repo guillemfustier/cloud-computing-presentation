@@ -177,4 +177,61 @@ class TrainingResourceTest {
                 .extract().path("id");
         assertThat(secondId, is(firstId + 1));
     }
+
+    @Test
+    @Order(8)
+    void pausarReanudarEscalarYParar() {
+        String token = token("miquel");
+        String ana = token("ana");
+        String base = "/trainings/" + firstId;
+
+        given().header("Authorization", "Bearer " + ana)
+                .when().post(base + "/pause")
+                .then().statusCode(404); // no es suyo
+
+        given().header("Authorization", "Bearer " + token)
+                .when().post(base + "/pause")
+                .then().statusCode(200).body("status", is("paused"));
+        given().header("Authorization", "Bearer " + token)
+                .when().post(base + "/pause")
+                .then().statusCode(409); // ya estaba pausado
+        given().header("Authorization", "Bearer " + token)
+                .when().post(base + "/resume")
+                .then().statusCode(200).body("status", is("running"));
+
+        given().header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("actors", 6))
+                .when().patch(base)
+                .then().statusCode(200).body("actors", is(6));
+        given().header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("actors", 0))
+                .when().patch(base)
+                .then().statusCode(400);
+
+        given().header("Authorization", "Bearer " + token)
+                .when().delete(base)
+                .then().statusCode(200).body("status", is("stopped"));
+    }
+
+    @Test
+    @Order(9)
+    void sinVideoDa404() {
+        String token = token("miquel");
+        given().header("Authorization", "Bearer " + token)
+                .when().get("/trainings/" + firstId + "/video")
+                .then().statusCode(404);
+    }
+
+    @Test
+    @Order(10)
+    void actoresInvalidosDan400() {
+        String token = token("miquel");
+        given().header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("algorithm", "PPO", "env", "diff_drive", "steps", 1000, "actors", 0))
+                .when().post("/trainings")
+                .then().statusCode(400);
+    }
 }

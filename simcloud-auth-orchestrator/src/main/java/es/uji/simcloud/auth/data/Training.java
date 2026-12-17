@@ -42,10 +42,25 @@ public class Training {
 
     public int steps;
 
-    /** queued | running | done | failed. */
+    /**
+     * Legacy (podman): queued | running | done | failed. Via the orchestrator, its job status:
+     * queued | running | evaluating | completed | paused | stopped | failed.
+     */
     public String status;
 
-    /** Reward medio final; null hasta que el entrenamiento termina. */
+    /** Id of the job in the orchestrator (job_...); null for trainings launched with podman. */
+    public String orchestratorJobId;
+
+    /** Actor sessions wanted (orchestrator jobs). */
+    public Integer actors;
+
+    /** Last success rate reported while training (0-1), or the final evaluation once completed. */
+    public Double successRate;
+
+    /** Why the job failed, as the orchestrator says. */
+    public String error;
+
+    /** Reward medio (el ultimo reportado); null hasta que hay progreso. */
     public Double reward;
 
     /** Ruta del .zip entrenado en el volumen compartido. */

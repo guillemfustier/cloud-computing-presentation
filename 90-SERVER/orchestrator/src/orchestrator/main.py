@@ -28,7 +28,7 @@ ERRORS = {
 }
 
 
-def create_app(settings: Settings | None = None, backend: Backend | None = None, clock=None) -> FastAPI:
+def create_app(settings: Settings | None = None, backend: Backend | None = None, clock=None, training_store=None) -> FastAPI:
     settings = settings or get_settings()
     catalog = Catalog(settings.environments_dir)
     orch = Orchestrator(
@@ -37,6 +37,7 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None,
         backend or make_backend(settings),
         make_sessionmaker(settings.database_url),
         **({"clock": clock} if clock else {}),
+        training_store=training_store,
     )
 
     @asynccontextmanager
@@ -158,6 +159,54 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None,
     @app.get(v1 + "/usage", response_model=schemas.UserUsage, response_model_by_alias=True, tags=["usage"], dependencies=secured, responses=ERRORS)
     def user_usage(user_id: str, from_: Annotated[datetime, Query(alias="from")], to: datetime):
         return orch.user_usage(user_id, from_, to)
+
+    # ------------------------------------------------------------------ training jobs
+
+    @app.post(v1 + "/jobs", response_model=schemas.JobOut, status_code=201, tags=["jobs"], dependencies=secured, responses={**ERRORS, 400: {"model": schemas.Error}, 503: {"model": schemas.Error}})
+    def create_job(body: schemas.CreateJobRequest):
+        """Start a training job: one learner and N actor sessions of an environment of kind
+        training. They start now if they fit, else they wait in the queue after the desktops."""
+        return orch.create_job(body)
+
+    @app.get(v1 + "/jobs", response_model=schemas.JobList, tags=["jobs"], dependencies=secured, responses=ERRORS)
+    def list_jobs(user_id: str | None = None, limit: Annotated[int, Query(ge=1, le=200)] = 50):
+        return orch.list_jobs(user_id, limit)
+
+    @app.get(v1 + "/jobs/{job_id}", response_model=schemas.JobDetail, tags=["jobs"], dependencies=secured, responses=ERRORS)
+    def get_job(job_id: str):
+        """State, sessions, last progress, learning curve and, once evaluated, the result."""
+        return orch.get_job(job_id)
+
+    @app.delete(v1 + "/jobs/{job_id}", response_model=schemas.JobOut, status_code=202, tags=["jobs"], dependencies=secured, responses=ERRORS)
+    def stop_job(job_id: str):
+        return orch.stop_job(job_id)
+
+    @app.post(v1 + "/jobs/{job_id}/pause", response_model=schemas.JobOut, tags=["jobs"], dependencies=secured, responses=ERRORS)
+    def pause_job(job_id: str):
+        """Stop its sessions, keeping the checkpoint. Frees the CPUs for other users."""
+        return orch.pause_job(job_id)
+
+    @app.post(v1 + "/jobs/{job_id}/resume", response_model=schemas.JobOut, tags=["jobs"], dependencies=secured, responses=ERRORS)
+    def resume_job(job_id: str):
+        return orch.resume_job(job_id)
+
+    @app.patch(v1 + "/jobs/{job_id}", response_model=schemas.JobOut, tags=["jobs"], dependencies=secured, responses={**ERRORS, 400: {"model": schemas.Error}})
+    def scale_job(job_id: str, body: schemas.ScaleJobRequest):
+        """Change the number of actors while it trains. New ones join at the next version."""
+        return orch.scale_job(job_id, body.actors)
+
+    @app.get(v1 + "/jobs/{job_id}/video", tags=["jobs"], dependencies=secured, responses={**ERRORS, 200: {"content": {"video/mp4": {}}}})
+    def job_video(job_id: str):
+        return Response(orch.job_video(job_id), media_type="video/mp4")
+
+    @app.get(v1 + "/jobs/{job_id}/model", tags=["jobs"], dependencies=secured, responses={**ERRORS, 200: {"content": {"application/octet-stream": {}}}})
+    def job_model(job_id: str):
+        """The last published policy (NumPy .npz: weights and observation normalisation)."""
+        version, blob = orch.job_model(job_id)
+        return Response(blob, media_type="application/octet-stream", headers={
+            "Content-Disposition": f'attachment; filename="{job_id}-v{version}.npz"',
+            "X-Policy-Version": str(version),
+        })
 
     @app.get(v1 + "/capacity", response_model=schemas.Capacity, tags=["system"], dependencies=secured, responses=ERRORS)
     def capacity():

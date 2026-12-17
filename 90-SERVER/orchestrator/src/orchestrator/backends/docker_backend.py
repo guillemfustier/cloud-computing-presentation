@@ -94,7 +94,6 @@ class DockerBackend:
         s = self.s
         environment = {"TZ": s.timezone, **rt.env, **spec.extra_env}
         ports: dict[str, tuple[str, None]] = {}
-        network = None
 
         if rt.profile == "selkies":
             zenoh_auth = (
@@ -125,15 +124,17 @@ class DockerBackend:
             )
             if rt.world:
                 environment["SIM_WORLD"] = rt.world
-            network = s.sessions_network
             if s.publish_host:
                 # GPU node of another machine: the main server's proxy reaches the desktop and
                 # Zenoh on ports Docker picks, only on this address (e.g. the Tailscale one)
                 ports = {"8080/tcp": (s.publish_host, None), "7447/tcp": (s.publish_host, None)}
 
+        # Every session on the sessions network, also those without a desktop: the egress firewall
+        # only covers that network (on the default bridge a session could reach anything)
+        network = s.sessions_network
         container = self.client.containers.create(
             rt.image,
-            command=rt.command,
+            command=spec.command or rt.command,
             name=container_name(spec.session_id),
             detach=True,
             labels={
@@ -174,6 +175,15 @@ class DockerBackend:
         except NotFound:
             return "missing"
         return "running" if c.status in ("created", "running", "restarting") else "exited"
+
+    def exit_code(self, container_id: str) -> int | None:
+        try:
+            c = self.client.containers.get(container_id)
+        except NotFound:
+            return None
+        if c.status in ("created", "running", "restarting"):
+            return None
+        return c.attrs.get("State", {}).get("ExitCode")
 
     def ready(self, container_id: str, environment: Environment) -> bool:
         if environment.runtime.profile != "selkies":

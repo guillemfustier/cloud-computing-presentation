@@ -60,6 +60,9 @@ class SessionRow(Base):
     workspace_volume: Mapped[str | None] = mapped_column(String(64))
     # End of the period already reported in usage.tick events
     usage_reported_until: Mapped[datetime | None] = mapped_column(DateTime)
+    # Sessions of a training job: which job, and "learner" or "actor". None for user sessions.
+    job_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    role: Mapped[str | None] = mapped_column(String(16))
 
     created_at: Mapped[datetime] = mapped_column(DateTime, index=True)
     starting_at: Mapped[datetime | None] = mapped_column(DateTime)
@@ -67,6 +70,31 @@ class SessionRow(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime)
     stopped_at: Mapped[datetime | None] = mapped_column(DateTime)
     last_activity_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+JOB_ACTIVE_STATUSES = ("queued", "running", "evaluating")
+
+
+class JobRow(Base):
+    """A training job: a learner and N actors (sessions with job_id) sharing a prefix of the store.
+
+    queued -> running -> evaluating -> completed, or paused (sessions stopped, checkpoint kept,
+    can be resumed), stopped (by the user) or failed."""
+
+    __tablename__ = "jobs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(128), index=True)
+    environment_id: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    actors: Mapped[int] = mapped_column(Integer)  # wanted; the loop keeps that many actor sessions
+    total_steps: Mapped[int] = mapped_column(Integer)
+    meta: Mapped[dict] = mapped_column(JSON, default=dict)
+    error: Mapped[str | None] = mapped_column(Text)
+    actor_failures: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class WorkspaceRow(Base):

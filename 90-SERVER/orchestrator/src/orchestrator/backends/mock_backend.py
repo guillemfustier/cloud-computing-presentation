@@ -38,6 +38,9 @@ class MockBackend:
                 "gpu_busy": False,
                 "volume": spec.workspace_volume,
                 "rtc_config": spec.rtc_config,
+                "command": spec.command,
+                "env": dict(spec.extra_env),
+                "exit_code": 1 if spec.environment.runtime.image == "fail" else None,
             }
         return cid
 
@@ -93,8 +96,18 @@ class MockBackend:
 
     def kill(self, container_id: str) -> None:
         """Test helper: simulate a crash."""
+        self.exit(container_id, 137)
+
+    def exit(self, container_id: str, code: int) -> None:
+        """Test helper: the container's main process ends with this code."""
         with self._lock:
             self.containers[container_id]["state"] = "exited"
+            self.containers[container_id]["exit_code"] = code
+
+    def exit_code(self, container_id: str) -> int | None:
+        with self._lock:
+            c = self.containers.get(container_id)
+            return c["exit_code"] if c and c["state"] == "exited" else None
 
     def managed_containers(self) -> dict[str, str]:
         with self._lock:

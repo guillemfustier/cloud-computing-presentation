@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from .catalog import Resources, RosInfo
 
 SessionStatus = Literal["pending", "queued", "starting", "running", "stopping", "stopped", "failed"]
-StopReason = Literal["user", "expired", "idle", "quota_exceeded", "admin", "error"]
+StopReason = Literal["user", "expired", "idle", "quota_exceeded", "admin", "error", "completed", "paused"]
 
 
 class Error(BaseModel):
@@ -19,11 +19,13 @@ class EnvironmentOut(BaseModel):
     id: str
     name: str
     description: str
-    kind: Literal["desktop", "headless"]
+    kind: Literal["desktop", "headless", "training"]
     thumbnail_url: str | None
     tags: list[str]
     resources: Resources
     ros: RosInfo | None  # null: no ROS 2 in this environment
+    # kind training: actors allowed, steps allowed, algorithm, resources of the learner
+    training: dict | None = None
     # The environment's image is on the server. If false, sessions of it cannot be created.
     available: bool = True
 
@@ -228,3 +230,86 @@ class Health(BaseModel):
     status: Literal["ok", "degraded"]
     version: str
     backend: str
+
+
+# ---------------------------------------------------------------- training jobs
+
+JobStatus = Literal["queued", "running", "evaluating", "completed", "paused", "stopped", "failed"]
+
+
+class CreateJobRequest(BaseModel):
+    user_id: str = Field(min_length=1, max_length=128)
+    environment_id: str  # an environment of kind training
+    actors: int | None = Field(default=None, ge=1)  # default: the environment's default_actors
+    total_steps: int | None = Field(default=None, ge=1)  # default: the environment's default_steps
+    metadata: dict[str, str] = {}
+
+
+class ScaleJobRequest(BaseModel):
+    actors: int = Field(ge=1)
+
+
+class JobProgress(BaseModel):
+    """Last iteration the learner reported (its metrics.json in the store)."""
+
+    version: int
+    env_steps: int
+    wall_s: float
+    steps_per_s: float
+    actors: int
+    mean_return: float | None = None
+    success_rate: float | None = None
+    wait_s: float | None = None
+    train_s: float | None = None
+
+
+class JobPoint(BaseModel):
+    env_steps: int
+    wall_s: float
+    mean_return: float | None = None
+    success_rate: float | None = None
+    steps_per_s: float
+    actors: int
+
+
+class JobResult(BaseModel):
+    """Evaluation of the final policy on targets it never trained on, without exploration noise."""
+
+    version: int
+    episodes: int
+    success_rate: float
+    median_final_distance_m: float | None = None
+    video: bool = False  # GET /jobs/{id}/video has it
+
+
+class JobSessions(BaseModel):
+    learner: str | None = None  # status of the learner session
+    actors_running: int = 0
+    actors_starting: int = 0  # pending, queued or starting
+
+
+class JobOut(BaseModel):
+    id: str
+    user_id: str
+    environment_id: str
+    status: JobStatus
+    error: str | None = None
+    actors: int  # wanted
+    total_steps: int
+    algorithm: str
+    created_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    sessions: JobSessions
+    progress: JobProgress | None = None
+    result: JobResult | None = None
+    metadata: dict[str, str] = {}
+
+
+class JobDetail(JobOut):
+    # The learning curve, at most ~200 points
+    history: list[JobPoint] = []
+
+
+class JobList(BaseModel):
+    items: list[JobOut]

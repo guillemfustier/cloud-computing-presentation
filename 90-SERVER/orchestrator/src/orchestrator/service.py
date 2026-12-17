@@ -19,7 +19,7 @@ from .backends.base import DESKTOP_USER, LOCAL_NODE, Backend, LaunchSpec, SlotPo
 from .backends.remote_backend import NodeUnavailable, RemoteBackend
 from .catalog import Catalog, Environment
 from .config import Settings
-from .db import ACTIVE_STATUSES, HOLDING_STATUSES, EventRow, NodeRow, SessionRow, WorkspaceRow, utcnow
+from .db import ACTIVE_STATUSES, HOLDING_STATUSES, JOB_ACTIVE_STATUSES, EventRow, JobRow, NodeRow, SessionRow, WorkspaceRow, utcnow
 from .ice import IceConfig
 from .nodes import Node
 from .routes import Routes
@@ -54,6 +54,7 @@ class Orchestrator:
         clock=utcnow,
         ice: IceConfig | None = None,
         remote_backend=RemoteBackend,
+        training_store=None,
     ):
         self.settings = settings
         self.ice = ice or IceConfig(settings)
@@ -77,6 +78,12 @@ class Orchestrator:
         self._used_tokens: dict[str, float] = {}  # access token id -> expiry (single use)
         self.routes = Routes(settings.routes_dir, settings.internal_url)
         self.routes.write_base()
+        # Where training jobs keep everything (None: no training jobs on this server)
+        if training_store is None and settings.training_store_url:
+            from .training_store import TrainingStore
+
+            training_store = TrainingStore(settings.training_store_url, settings.training_bucket, settings.training_access_key, settings.training_secret_key)
+        self.training_store = training_store
 
     # ------------------------------------------------------------------ helpers
 
@@ -148,13 +155,14 @@ class Orchestrator:
                     return "not enough GPU memory", 0
         return None, free_mem - mem
 
-    def _place(self, db: DbSession, cpus: float, mem: int, vram: int, image: str, user_id: str | None = None, workspace: bool = False) -> tuple[Node | None, str | None]:
+    def _place(self, db: DbSession, cpus: float, mem: int, vram: int, image: str, user_id: str | None = None, workspace: bool = False, job: bool = False) -> tuple[Node | None, str | None]:
         """Node where a session with these resources can start now (the one with most RAM left),
-        or the reason why none can."""
+        or the reason why none can. Sessions of training jobs (job=True) need no slot, and run on
+        this machine only: the training store is reached on its sessions network."""
         holding = self._holding(db)
-        if self._free_slot(holding) is None:
+        if not job and self._free_slot(holding) is None:
             return None, "no free session slot"
-        nodes = [n for n in self.nodes.values() if n.online and n.enabled]
+        nodes = [n for n in self.nodes.values() if n.online and n.enabled and not (job and n.remote)]
         if workspace and user_id:
             ws = db.get(WorkspaceRow, user_id)
             if ws is not None:  # the user's files are on one machine: the session goes there
@@ -197,9 +205,10 @@ class Orchestrator:
         db.add(EventRow(id=payload["event_id"], payload=payload, created_at=now, next_attempt_at=now))
 
     def _launch(self, db: DbSession, row: SessionRow, env: Environment, node: Node) -> None:
-        slot = self._free_slot(self._holding(db))
-        assert slot is not None, "admission must be checked before launching"
-        row.slot = slot
+        if row.job_id is None:
+            slot = self._free_slot(self._holding(db))
+            assert slot is not None, "admission must be checked before launching"
+            row.slot = slot
         row.node = node.name
         row.password = secrets.token_urlsafe(18)
         row.zenoh_password = secrets.token_urlsafe(18)
@@ -216,6 +225,10 @@ class Orchestrator:
             memory_mb=row.memory_mb,
             public_host=self.settings.public_host,
         )
+        if row.job_id is not None:
+            job = db.get(JobRow, row.job_id)
+            spec.command = env.training.learner_command if row.role == "learner" else env.training.actor_command
+            spec.extra_env = self._job_env(job, row)
         if env.runtime.profile == "selkies":
             # Our coturn only relays inside this machine: sessions on other nodes use Cloudflare's
             spec.rtc_config, row.turn_username = self.ice.make(row.id, self.settings.turn_credentials_ttl_s, coturn=not node.remote)
@@ -386,13 +399,15 @@ class Orchestrator:
             env = self.catalog.get(req.environment_id)
             if env is None:
                 raise ApiError(404, "not_found", f"environment {req.environment_id} not found")
+            if env.kind == "training":
+                raise ApiError(400, "invalid_request", f"{env.id} is a training environment: POST /jobs")
             if not self._image_somewhere(env.runtime.image):
                 raise ApiError(503, "environment_unavailable", f"the image of {env.id} is not on the server")
 
             active = db.scalar(
                 select(func.count())
                 .select_from(SessionRow)
-                .where(SessionRow.user_id == req.user_id, SessionRow.status.in_(ACTIVE_STATUSES))
+                .where(SessionRow.user_id == req.user_id, SessionRow.status.in_(ACTIVE_STATUSES), SessionRow.job_id.is_(None))
             )
             if active >= req.limits.max_concurrent_sessions:
                 raise ApiError(409, "concurrent_limit", f"user already has {active} active session(s)")
@@ -462,6 +477,281 @@ class Orchestrator:
             row.expiring_notified = False
             db.commit()
             return self.to_out(db, row)
+
+    # ------------------------------------------------------------------ training jobs
+
+    def _job_env(self, job: JobRow, row: SessionRow) -> dict[str, str]:
+        """What a learner or actor needs: where the job's files are in the store, and its role."""
+        s = self.settings
+        return {
+            "STORE": f"s3://{s.training_bucket}/{job.id}",
+            "S3_ENDPOINT_URL": s.training_store_url,
+            "AWS_ACCESS_KEY_ID": s.training_access_key,
+            "AWS_SECRET_ACCESS_KEY": s.training_secret_key,
+            "AWS_DEFAULT_REGION": "us-east-1",
+            "TOTAL_STEPS": str(job.total_steps),
+            "ACTOR_ID": row.id,
+            "TORCH_THREADS": str(max(1, int(row.cpus))),
+        }
+
+    def _training_env(self, environment_id: str) -> Environment:
+        env = self.catalog.get(environment_id)
+        if env is None:
+            raise ApiError(404, "not_found", f"environment {environment_id} not found")
+        if env.kind != "training" or env.training is None:
+            raise ApiError(400, "invalid_request", f"{env.id} is not a training environment")
+        return env
+
+    def _get_job(self, db: DbSession, job_id: str) -> JobRow:
+        job = db.get(JobRow, job_id)
+        if job is None:
+            raise ApiError(404, "not_found", f"job {job_id} not found")
+        return job
+
+    def _job_sessions(self, db: DbSession, job_id: str) -> "list[SessionRow]":
+        return list(db.scalars(select(SessionRow).where(SessionRow.job_id == job_id).order_by(SessionRow.created_at)))
+
+    def _new_job_session(self, db: DbSession, job: JobRow, env: Environment, role: str) -> SessionRow:
+        res = env.training.learner if role == "learner" else env.resources
+        limits = schemas.Limits(max_duration_minutes=self.settings.training_max_minutes, idle_timeout_minutes=self.settings.training_max_minutes)
+        row = SessionRow(
+            id="ses_" + secrets.token_hex(6),
+            user_id=job.user_id,
+            environment_id=env.id,
+            status="queued",
+            limits=limits.model_dump(),
+            meta={"job_id": job.id, "role": role},
+            queue_if_full=True,
+            cpus=res.cpus,
+            memory_mb=res.memory_mb,
+            vram_mb=res.vram_mb if env.runtime.gpu else 0,
+            created_at=self.clock(),
+            job_id=job.id,
+            role=role,
+        )
+        db.add(row)
+        db.flush()
+        # Straight away if it fits and nobody is waiting for a desktop; else the queue starts it
+        waiting = db.scalar(select(func.count()).select_from(SessionRow).where(SessionRow.status == "queued", SessionRow.job_id.is_(None)))
+        node, _ = (None, None) if waiting else self._place(db, row.cpus, row.memory_mb, row.vram_mb, env.runtime.image, job=True)
+        if node:
+            row.status = "pending"
+            self._launch(db, row, env, node)
+        return row
+
+    def _stop_job_sessions(self, db: DbSession, job: JobRow, reason: str, role: str | None = None) -> None:
+        for row in self._job_sessions(db, job.id):
+            if role and row.role != role:
+                continue
+            if row.status in ("pending", "queued"):
+                row.status, row.stop_reason, row.stopped_at = "stopped", reason, self.clock()
+                self._emit(db, "session.stopped", row, usage=self.usage(row).model_dump(mode="json"))
+            elif row.status in HOLDING_STATUSES:
+                self._finish(db, row, reason)
+
+    def _end_job(self, db: DbSession, job: JobRow, status: str, error: str | None = None) -> None:
+        self._stop_job_sessions(db, job, "completed" if status == "completed" else ("error" if status == "failed" else "user"))
+        job.status, job.error, job.finished_at = status, error, self.clock()
+        log.info("job %s %s%s", job.id, status, f": {error}" if error else "")
+
+    def _reconcile_jobs(self, db: DbSession) -> None:
+        for job in list(db.scalars(select(JobRow).where(JobRow.status.in_(JOB_ACTIVE_STATUSES)))):
+            self._reconcile_job(db, job)
+
+    def _reconcile_job(self, db: DbSession, job: JobRow) -> None:
+        """Keep one learner and job.actors actors; end the job when its learner ends."""
+        env = self.catalog.get(job.environment_id)
+        if env is None or env.training is None:
+            self._end_job(db, job, "failed", "environment no longer exists")
+            return
+        sessions = self._job_sessions(db, job.id)
+        learners = [r for r in sessions if r.role == "learner"]
+        learner = learners[-1] if learners else None
+        if learner is None:
+            learner = self._new_job_session(db, job, env, "learner")
+        if learner.status == "stopped" and learner.stop_reason == "completed":
+            self._end_job(db, job, "completed")
+            return
+        if learner.status in ("stopped", "failed"):
+            self._end_job(db, job, "failed", f"the learner stopped: {learner.error or learner.stop_reason}")
+            return
+
+        failures = sum(1 for r in sessions if r.role == "actor" and r.stop_reason == "error")
+        job.actor_failures = failures
+        if failures > self.settings.training_max_actor_failures:
+            self._end_job(db, job, "failed", f"{failures} actor sessions failed")
+            return
+
+        if learner.status == "running":
+            if job.started_at is None:
+                job.started_at = self.clock()
+            done = self._progress_done(job)
+            job.status = "evaluating" if done else "running"
+        if job.status == "evaluating":
+            return  # the actors end by themselves; no new ones
+
+        actors = [r for r in sessions if r.role == "actor" and r.status in ACTIVE_STATUSES]
+        for _ in range(job.actors - len(actors)):
+            self._new_job_session(db, job, env, "actor")
+        if len(actors) > job.actors:
+            # Fewer actors: the ones not started yet first, then the newest
+            extra = sorted(actors, key=lambda r: (r.status in HOLDING_STATUSES, -r.created_at.timestamp()))
+            for row in extra[: len(actors) - job.actors]:
+                if row.status in ("pending", "queued"):
+                    row.status, row.stop_reason, row.stopped_at = "stopped", "user", self.clock()
+                else:
+                    self._finish(db, row, "user")
+
+    def _progress_done(self, job: JobRow) -> bool:
+        rows = self.training_store.metrics(job.id) if self.training_store else None
+        return bool(rows) and rows[-1]["env_steps"] >= job.total_steps
+
+    def create_job(self, req: schemas.CreateJobRequest) -> schemas.JobOut:
+        if self.training_store is None:
+            raise ApiError(503, "training_unavailable", "this server has no training store (SIM_TRAINING_STORE_URL)")
+        env = self._training_env(req.environment_id)
+        spec = env.training
+        actors = req.actors or spec.default_actors
+        steps = req.total_steps or spec.default_steps
+        if actors > spec.max_actors:
+            raise ApiError(400, "invalid_request", f"at most {spec.max_actors} actors")
+        if steps > spec.max_steps:
+            raise ApiError(400, "invalid_request", f"at most {spec.max_steps} steps")
+        if not self._image_somewhere(env.runtime.image):
+            raise ApiError(503, "environment_unavailable", f"the image of {env.id} is not on the server")
+        with self.lock, self.db() as db:
+            active = db.scalar(select(func.count()).select_from(JobRow).where(JobRow.user_id == req.user_id, JobRow.status.in_(JOB_ACTIVE_STATUSES)))
+            if active:
+                raise ApiError(409, "concurrent_limit", "the user already has a training running")
+            job = JobRow(
+                id="job_" + secrets.token_hex(6),
+                user_id=req.user_id,
+                environment_id=env.id,
+                status="queued",
+                actors=actors,
+                total_steps=steps,
+                meta=req.metadata,
+                created_at=self.clock(),
+            )
+            db.add(job)
+            db.flush()
+            self._reconcile_job(db, job)
+            db.commit()
+            log.info("job %s created: %s, %d actors, %d steps", job.id, env.id, actors, steps)
+            return self._job_out(db, job)
+
+    def get_job(self, job_id: str) -> schemas.JobDetail:
+        with self.db() as db:
+            job = self._get_job(db, job_id)
+            return self._job_out(db, job, detail=True)
+
+    def list_jobs(self, user_id: str | None, limit: int) -> schemas.JobList:
+        with self.db() as db:
+            q = select(JobRow).order_by(JobRow.created_at.desc()).limit(limit)
+            if user_id:
+                q = q.where(JobRow.user_id == user_id)
+            return schemas.JobList(items=[self._job_out(db, j) for j in db.scalars(q)])
+
+    def stop_job(self, job_id: str) -> schemas.JobOut:
+        with self.lock, self.db() as db:
+            job = self._get_job(db, job_id)
+            if job.status in (*JOB_ACTIVE_STATUSES, "paused"):
+                self._end_job(db, job, "stopped")
+            db.commit()
+            return self._job_out(db, job)
+
+    def pause_job(self, job_id: str) -> schemas.JobOut:
+        """Stop every session of the job. The learner saves its checkpoint on SIGTERM (and after
+        every iteration), so resume_job continues from the same version."""
+        with self.lock, self.db() as db:
+            job = self._get_job(db, job_id)
+            if job.status not in ("queued", "running"):
+                raise ApiError(409, "invalid_state", f"job is {job.status}")
+            self._stop_job_sessions(db, job, "paused")
+            job.status = "paused"
+            db.commit()
+            return self._job_out(db, job)
+
+    def resume_job(self, job_id: str) -> schemas.JobOut:
+        with self.lock, self.db() as db:
+            job = self._get_job(db, job_id)
+            if job.status != "paused":
+                raise ApiError(409, "invalid_state", f"job is {job.status}")
+            active = db.scalar(select(func.count()).select_from(JobRow).where(JobRow.user_id == job.user_id, JobRow.status.in_(JOB_ACTIVE_STATUSES)))
+            if active:
+                raise ApiError(409, "concurrent_limit", "the user already has a training running")
+            env = self._training_env(job.environment_id)
+            job.status = "queued"
+            self._new_job_session(db, job, env, "learner")
+            self._reconcile_job(db, job)
+            db.commit()
+            return self._job_out(db, job)
+
+    def scale_job(self, job_id: str, actors: int) -> schemas.JobOut:
+        with self.lock, self.db() as db:
+            job = self._get_job(db, job_id)
+            env = self._training_env(job.environment_id)
+            if actors > env.training.max_actors:
+                raise ApiError(400, "invalid_request", f"at most {env.training.max_actors} actors")
+            if job.status not in (*JOB_ACTIVE_STATUSES, "paused"):
+                raise ApiError(409, "invalid_state", f"job is {job.status}")
+            job.actors = actors
+            if job.status in JOB_ACTIVE_STATUSES:
+                self._reconcile_job(db, job)
+            db.commit()
+            return self._job_out(db, job)
+
+    def job_video(self, job_id: str) -> bytes:
+        with self.db() as db:
+            self._get_job(db, job_id)
+        video = self.training_store.video(job_id) if self.training_store else None
+        if not video:
+            raise ApiError(404, "not_found", "the job has no video (yet)")
+        return video
+
+    def job_model(self, job_id: str) -> tuple[int, bytes]:
+        with self.db() as db:
+            self._get_job(db, job_id)
+        model = self.training_store.model(job_id) if self.training_store else None
+        if not model:
+            raise ApiError(404, "not_found", "the job has not published a policy yet")
+        return model
+
+    def _job_out(self, db: DbSession, job: JobRow, detail: bool = False):
+        env = self.catalog.get(job.environment_id)
+        sessions = self._job_sessions(db, job.id)
+        learners = [r for r in sessions if r.role == "learner"]
+        actors = [r for r in sessions if r.role == "actor"]
+        rows = self.training_store.metrics(job.id) if self.training_store else None
+        result = self.training_store.result(job.id) if self.training_store and job.status in ("evaluating", "completed") else None
+        fields = dict(
+            id=job.id,
+            user_id=job.user_id,
+            environment_id=job.environment_id,
+            status=job.status,
+            error=job.error,
+            actors=job.actors,
+            total_steps=job.total_steps,
+            algorithm=env.training.algorithm if env and env.training else "",
+            created_at=_z(job.created_at),
+            started_at=_z(job.started_at),
+            finished_at=_z(job.finished_at),
+            sessions=schemas.JobSessions(
+                learner=learners[-1].status if learners else None,
+                actors_running=sum(1 for r in actors if r.status == "running"),
+                actors_starting=sum(1 for r in actors if r.status in ("pending", "queued", "starting")),
+            ),
+            progress=schemas.JobProgress.model_validate(rows[-1]) if rows else None,
+            result=schemas.JobResult.model_validate(result) if result else None,
+            metadata=job.meta or {},
+        )
+        if not detail:
+            return schemas.JobOut(**fields)
+        step = max(1, -(-len(rows or []) // 200))
+        history = [schemas.JobPoint.model_validate(r) for r in (rows or [])[::step]]
+        if rows and (len(rows) - 1) % step:
+            history.append(schemas.JobPoint.model_validate(rows[-1]))
+        return schemas.JobDetail(**fields, history=history)
 
     # ------------------------------------------------------------------ desktop access
 
@@ -633,7 +923,8 @@ class Orchestrator:
             available = [
                 e.id
                 for e in self.catalog.all()
-                if self._place(db, *self._effective(e, schemas.Limits(max_duration_minutes=1, idle_timeout_minutes=1)), e.runtime.image)[0]
+                if e.kind != "training"
+                and self._place(db, *self._effective(e, schemas.Limits(max_duration_minutes=1, idle_timeout_minutes=1)), e.runtime.image)[0]
             ]
             nodes = self._nodes_out(holding)
         usable = [n for n in nodes if n.online and n.enabled]
@@ -642,7 +933,7 @@ class Orchestrator:
             sessions_running=sum(1 for h in holding if h.status == "running"),
             sessions_queued=queued,
             slots_total=s.slots,
-            slots_free=s.slots - len(holding),
+            slots_free=s.slots - sum(1 for h in holding if h.slot is not None),
             cpus_free=round(sum(n.cpus_free for n in usable), 2),
             memory_free_mb=sum(n.memory_free_mb for n in usable),
             gpus=[g for n in usable for g in n.gpus],
@@ -748,7 +1039,7 @@ class Orchestrator:
         statuses = ("queued", "starting", "running", "stopping", "stopped", "failed")
         metric("sim_sessions", "Sessions by status", [({"status": st}, counts.get(st, 0)) for st in statuses])
         metric("sim_slots_total", "Session slots", [({}, s.slots)])
-        metric("sim_slots_used", "Session slots in use", [({}, len(holding))])
+        metric("sim_slots_used", "Session slots in use", [({}, sum(1 for h in holding if h.slot is not None))])
         up = [n for n in self.nodes.values() if n.online]
         metric("sim_cpus_budget", "CPUs sessions may reserve (GPU nodes online)", [({}, sum(n.cpu_budget for n in up))])
         metric("sim_cpus_reserved", "CPUs reserved by sessions", [({}, sum(h.cpus for h in holding))])
@@ -892,7 +1183,9 @@ class Orchestrator:
                     state = self._b(row).state(row.container_id) if row.container_id else "missing"
                 except NodeUnavailable:
                     continue
-                if state != "running" or env is None:
+                if row.job_id is not None and state == "exited" and self._b(row).exit_code(row.container_id) == 0:
+                    self._finish(db, row, "completed")  # a short job that ended before we looked
+                elif state != "running" or env is None:
                     self._fail(db, row, "container exited during startup")
                 elif self._b(row).ready(row.container_id, env):
                     if env.runtime.profile == "selkies" and row.id not in self.routes.sessions():
@@ -919,7 +1212,11 @@ class Orchestrator:
                         self._finish(db, row, "expired")
                     continue
                 if state != "running":
-                    self._finish(db, row, "error", "container stopped unexpectedly")
+                    code = self._b(row).exit_code(row.container_id) if row.job_id is not None else None
+                    if code == 0:
+                        self._finish(db, row, "completed")  # a learner or actor that finished its work
+                    else:
+                        self._finish(db, row, "error", "container stopped unexpectedly" + (f" (exit code {code})" if code is not None else ""))
                 elif now >= row.expires_at:
                     self._finish(db, row, "expired")
                 else:
@@ -927,7 +1224,8 @@ class Orchestrator:
                         row.expiring_notified = True
                         self._emit(db, "session.expiring", row)
                     self._check_simulator(db, row, now)
-                    if self._check_idle(db, row, now):
+                    # Nobody looks at a training job: it is not idle, it ends by itself
+                    if row.job_id is None and self._check_idle(db, row, now):
                         continue
                     if row.workspace_volume:
                         last = self._last_measure.get(row.id)
@@ -938,13 +1236,19 @@ class Orchestrator:
                         self._report_usage(db, row, now)
             db.flush()
 
-            # Queue: strict FIFO, the first one that does not fit blocks the rest
-            for row in list(db.scalars(select(SessionRow).where(SessionRow.status == "queued").order_by(SessionRow.created_at))):
+            # Training jobs: start, scale and end their sessions
+            self._reconcile_jobs(db)
+            db.flush()
+
+            # Queue: FIFO, the first one that does not fit blocks the rest. People waiting for a
+            # desktop go before the sessions of training jobs, which can wait.
+            queued = db.scalars(select(SessionRow).where(SessionRow.status == "queued").order_by(SessionRow.job_id.is_not(None), SessionRow.created_at))
+            for row in list(queued):
                 env = self.catalog.get(row.environment_id)
                 if env is None:
                     self._fail(db, row, "environment no longer exists")
                     continue
-                node, _ = self._place(db, row.cpus, row.memory_mb, row.vram_mb, env.runtime.image, row.user_id, bool(row.limits.get("persistent_workspace")))
+                node, _ = self._place(db, row.cpus, row.memory_mb, row.vram_mb, env.runtime.image, row.user_id, bool(row.limits.get("persistent_workspace")), job=row.job_id is not None)
                 if node is None:
                     break
                 self._launch(db, row, env, node)
