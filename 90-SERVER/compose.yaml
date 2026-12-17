@@ -187,7 +187,7 @@ services:
       - /:/host:ro,rslave
     depends_on: [prometheus]
 
-  # Dashboards at http://127.0.0.1:3000 (user admin, password SIM_GRAFANA_PASSWORD). The
+  # Dashboards at http://127.0.0.1:3000/grafana/ (user admin, password SIM_GRAFANA_PASSWORD). The
   # "GPU server" dashboard comes from monitoring/grafana/dashboards.
   grafana:
     profiles: [monitoring]
@@ -200,6 +200,10 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/sim-server.json
+      # Served under /grafana/, on the web's own name through the tunnel (https://simcloud.<domain>/grafana/)
+      # and at http://127.0.0.1:3000/grafana/ locally. SIM_GRAFANA_URL: the public address, for links
+      GF_SERVER_ROOT_URL: ${SIM_GRAFANA_URL:-%(protocol)s://%(domain)s:%(http_port)s/grafana/}
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
     ports:
       - "${SIM_GRAFANA_BIND:-127.0.0.1}:3000:3000"
     volumes:

@@ -9,11 +9,15 @@
 #    same name are left alone (the script says so).
 # 4. Prints the lines to add to .env. Then: docker compose --profile tunnel up -d
 #
-# Names (prefix SIM_TUNNEL_PREFIX, default "sim-"):
-#   sim-desktop.<domain>   desktops (reverse proxy)
-#   sim-poc.<domain>       proof-of-concept web (91-WEB-POC)
-#   sim-grafana.<domain>   Grafana (has its own login; better also behind Cloudflare Access)
-#   sim-ros-<k>.<domain>   Zenoh of session slot k (users run: cloudflared access tcp ...)
+# Names (app name SIM_TUNNEL_APP, default "simcloud"):
+#   simcloud.<domain>            the web: cloud console (91-WEB-POC serves it), the first PoC page
+#                                at /poc/, and Grafana at /grafana/ (its own login)
+#   simcloud-desktop.<domain>    desktops (reverse proxy). A name of its own, not a path of the web:
+#                                what runs in a session must not share the web's origin, and Selkies
+#                                expects to be at the root
+#   simcloud-api.<domain>        user service (simcloud-auth-orchestrator)
+#   simcloud-ros-<k>.<domain>    Zenoh of session slot k (users run: cloudflared access tcp ...)
+# One level below the domain, joined with "-": Cloudflare's free certificate covers *.<domain> only.
 # The orchestrator API is not published: only the platform's backend talks to it.
 #
 # Everything runs in the cloudflared image; files stay in cloudflared/ (not in git).
@@ -21,7 +25,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 DOMAIN=${1:?usage: $0 <domain>}
-PREFIX=${SIM_TUNNEL_PREFIX:-sim-}
+APP=${SIM_TUNNEL_APP:-simcloud}
 NAME=sim-server
 IMAGE=cloudflare/cloudflared:2026.12.0
 SLOTS=$(grep -E '^SIM_SLOTS=' .env 2>/dev/null | cut -d= -f2 || true)
@@ -45,24 +49,27 @@ if [ ! -f "$DIR/$NAME.json" ]; then
 fi
 TUNNEL_ID=$(sed -E 's/.*"TunnelID":"([^"]+)".*/\1/' "$DIR/$NAME.json")
 
-hosts=("${PREFIX}desktop" "${PREFIX}poc" "${PREFIX}grafana")
+hosts=("$APP" "$APP-desktop" "$APP-api")
 {
   echo "# Written by scripts/cloudflare-tunnel.sh. Hostname -> service inside the stack."
   echo "tunnel: $TUNNEL_ID"
   echo "credentials-file: /etc/cloudflared/$NAME.json"
   echo "ingress:"
-  echo "  - hostname: ${PREFIX}desktop.$DOMAIN"
+  echo "  - hostname: $APP.$DOMAIN"
+  echo "    path: ^/grafana(/|\$)"
+  echo "    service: http://sim-grafana:3000"
+  echo "  - hostname: $APP.$DOMAIN"
+  echo "    service: http://sim-poc-web:8090"
+  echo "  - hostname: $APP-desktop.$DOMAIN"
   echo "    service: https://sim-proxy:443"
   echo "    originRequest: {noTLSVerify: true}   # the proxy's own certificate is self-signed"
-  echo "  - hostname: ${PREFIX}poc.$DOMAIN"
-  echo "    service: http://sim-poc-web:8090"
-  echo "  - hostname: ${PREFIX}grafana.$DOMAIN"
-  echo "    service: http://sim-grafana:3000"
+  echo "  - hostname: $APP-api.$DOMAIN"
+  echo "    service: http://simcloud-api:8080"
   for ((k = 0; k < SLOTS; k++)); do
     # Zenoh port of slot k, published on the host; 172.31.0.1 is the host on the sim-edge network
-    echo "  - hostname: ${PREFIX}ros-$k.$DOMAIN"
+    echo "  - hostname: $APP-ros-$k.$DOMAIN"
     echo "    service: tcp://172.31.0.1:$((41000 + k))"
-    hosts+=("${PREFIX}ros-$k")
+    hosts+=("$APP-ros-$k")
   done
   echo "  - service: http_status:404"
 } >"$DIR/config.yml"
@@ -81,13 +88,14 @@ done
 cat <<EOF
 
 == Done. Add to .env:
-SIM_DESKTOP_URL=https://${PREFIX}desktop.$DOMAIN
-SIM_ROS_TUNNEL_HOST=${PREFIX}ros-{slot}.$DOMAIN
+SIM_DESKTOP_URL=https://$APP-desktop.$DOMAIN
+SIM_ROS_TUNNEL_HOST=$APP-ros-{slot}.$DOMAIN
+SIM_GRAFANA_URL=https://$APP.$DOMAIN/grafana/
 SIM_TUNNEL_UID=$(id -u)
 # and, for the video without open ports, the Cloudflare TURN key (see README):
 # SIM_CF_TURN_KEY_ID=...
 # SIM_CF_TURN_KEY_TOKEN=...
 
 Then: docker compose --profile monitoring --profile tunnel up -d
-PoC web: https://${PREFIX}poc.$DOMAIN    Grafana: https://${PREFIX}grafana.$DOMAIN
+Web: https://$APP.$DOMAIN    Grafana: https://$APP.$DOMAIN/grafana/
 EOF

@@ -17,7 +17,7 @@ presentation. It does not call the server.
 ## In the server
 
 The PoC image (`../91-WEB-POC`, container `sim-poc-web`) builds the console and serves it at `/`
-(the first PoC page moves to `/poc/`). Through the tunnel that is `https://gpu-poc.<domain>/`:
+(the first PoC page moves to `/poc/`). Through the tunnel that is `https://simcloud.<domain>/`:
 
 ```bash
 cd ../91-WEB-POC && docker compose up -d --build
@@ -43,7 +43,7 @@ npm run dev        # http://127.0.0.1:5173, Vite forwards /api to the bridge
 ## Known limits
 
 - The desktop only opens inside the page when the console is on the same site as the desktop, as in
-  the server (`gpu-poc.<domain>` and `gpu-desktop.<domain>`). The desktop's cookie is
+  the server (`simcloud.<domain>` and `simcloud-desktop.<domain>`). The desktop's cookie is
   `SameSite=Lax`, so the browser does not send it inside an iframe from another site: in development
   (`127.0.0.1`), use **Nueva pestaña** (new tab), which asks for a fresh single-use link.
 - Profile, plans, roles and the users panel were removed when accounts moved to simcloud-api,

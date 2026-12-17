@@ -64,5 +64,5 @@ Open `http://<server>:8090/` (the console) or `http://<server>:8090/poc/` (this 
 for now: the browser warns once).
 
 From the Internet, with the server's Cloudflare Tunnel set up (`90-SERVER/orchestrator/README.md`):
-`https://sim-poc.<domain>/`. Desktops then open at `https://sim-desktop.<domain>/` with a real
+`https://simcloud.<domain>/` (this page at `/poc/`). Desktops then open at `https://simcloud-desktop.<domain>/` with a real
 certificate, and the ROS 2 box also shows the `cloudflared access tcp` command.

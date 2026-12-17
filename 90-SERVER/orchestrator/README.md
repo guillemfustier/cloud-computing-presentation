@@ -116,17 +116,17 @@ Each session container runs as `ubuntu` with no capabilities (`cap_drop: ALL`), 
 
 Optional: lets users outside the LAN in without opening router ports. Needs a domain whose DNS is on Cloudflare.
 
-1. Tunnel (once): `scripts/cloudflare-tunnel.sh example.com`. It logs in to Cloudflare (open the link it prints), creates the tunnel `sim-server`, writes `cloudflared/config.yml` (not in git) and adds the DNS names `sim-desktop`, `sim-poc`, `sim-grafana` and `sim-ros-0` … `sim-ros-7`. It prints the lines for `.env` (`SIM_DESKTOP_URL`, `SIM_ROS_TUNNEL_HOST`, `SIM_TUNNEL_UID`).
+1. Tunnel (once): `scripts/cloudflare-tunnel.sh example.com`. It logs in to Cloudflare (open the link it prints), creates the tunnel `sim-server`, writes `cloudflared/config.yml` (not in git) and adds the DNS names `simcloud` (the web, with Grafana at `/grafana/`), `simcloud-desktop`, `simcloud-api` and `simcloud-ros-0` … `simcloud-ros-7` (`SIM_TUNNEL_APP` changes the `simcloud` part). It prints the lines for `.env` (`SIM_DESKTOP_URL`, `SIM_ROS_TUNNEL_HOST`, `SIM_GRAFANA_URL`, `SIM_TUNNEL_UID`).
 2. Video: in the Cloudflare dashboard, Realtime → TURN Server → create a key. Put its id and API token in `.env` as `SIM_CF_TURN_KEY_ID` and `SIM_CF_TURN_KEY_TOKEN`.
 3. `docker compose --profile monitoring --profile tunnel up -d`.
 
 What changes:
 
-- Desktop links and `desktop.url` use `SIM_DESKTOP_URL` (`https://sim-desktop.example.com/`, real certificate from Cloudflare). Opening them from the LAN also goes through Cloudflare; the old `https://<server>/` keeps working on the LAN.
+- Desktop links and `desktop.url` use `SIM_DESKTOP_URL` (`https://simcloud-desktop.example.com/`, real certificate from Cloudflare). Opening them from the LAN also goes through Cloudflare; the old `https://<server>/` keeps working on the LAN.
 - Each session's TURN list has our coturn (LAN) and Cloudflare's (Internet); WebRTC picks one that works. Without the key, outside users get the page but no video.
 - `ros.tunnel` in the session (API) has the command for the user's machine (`cloudflared access tcp --hostname sim-ros-<slot>.example.com --url 127.0.0.1:7447`) and the `ZENOH_CONFIG_OVERRIDE` to use with it.
 - The egress service lets sessions reach `turn.cloudflare.com` on ports 3478 (UDP/TCP) and 443 (TCP) only, and looks its addresses up again every minute.
-- Grafana: protect `sim-grafana` with Cloudflare Access (Zero Trust → Access → Applications) if it should not be open to anyone who has the password.
+- Grafana: protect `simcloud.<domain>/grafana/` with Cloudflare Access (Zero Trust → Access → Applications) if it should not be open to anyone who has the password.
 
 ## Extra GPU machines
 
@@ -159,7 +159,7 @@ Not covered yet: per-session CPU, RAM and network graphs only for sessions on th
 docker compose --profile monitoring up -d     # Prometheus, cAdvisor, node-exporter and Grafana
 ```
 
-**Grafana** at <http://127.0.0.1:3000> (user `admin`, password `SIM_GRAFANA_PASSWORD` in `.env`; `SIM_GRAFANA_BIND=0.0.0.0` opens it to the LAN). It opens on the **GPU server** dashboard:
+**Grafana** at <http://127.0.0.1:3000/grafana/>, and through the tunnel at `https://simcloud.<domain>/grafana/` (user `admin`, password `SIM_GRAFANA_PASSWORD` in `.env`; `SIM_GRAFANA_BIND=0.0.0.0` opens it to the LAN). It opens on the **GPU server** dashboard:
 
 - **Server**: sessions running and queued, slots, GPU memory / temperature / power / use and video encoder, host CPU, RAM, disk and network.
 - **Sessions**: a table of running sessions (user, environment, desktop open, ROS clients, CPU, RAM, GPU memory, network), and each one's CPU, RAM, GPU memory and network over time.

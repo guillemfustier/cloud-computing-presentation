@@ -989,10 +989,10 @@ components:
                     - type: object
                       required: [hostname, command, zenoh_endpoint, zenoh_config_override]
                       properties:
-                        hostname: { type: string, example: sim-ros-0.example.com }
+                        hostname: { type: string, example: simcloud-ros-0.example.com }
                         command:
                           type: string
-                          example: 'cloudflared access tcp --hostname sim-ros-0.example.com --url 127.0.0.1:7447'
+                          example: 'cloudflared access tcp --hostname simcloud-ros-0.example.com --url 127.0.0.1:7447'
                         zenoh_endpoint: { type: string, example: 'tcp/127.0.0.1:7447' }
                         zenoh_config_override: { type: string }
                     - type: 'null'
