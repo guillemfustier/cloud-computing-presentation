@@ -1,0 +1,478 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-17T23:04:53+00:00",
+  "title": "Design System: SimCloud seminar deck",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Canvas",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#A5A5A5",
+          "#C9C9C9",
+          "#EEEEEE"
+        ]
+      },
+      "mist": {
+        "role": "neutral",
+        "displayName": "Mist",
+        "canonical": "#F3F5F7",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#242527",
+          "#414244",
+          "#606163",
+          "#818284",
+          "#A3A5A7",
+          "#C7C9CB",
+          "#EDEFF1"
+        ]
+      },
+      "fog": {
+        "role": "neutral",
+        "displayName": "Fog",
+        "canonical": "#E8ECF0",
+        "tonalRamp": [
+          "#090B0E",
+          "#222528",
+          "#3F4246",
+          "#5E6265",
+          "#7F8386",
+          "#A2A5A9",
+          "#C6CACD",
+          "#EBEFF3"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#D3D9DF",
+        "tonalRamp": [
+          "#080C0F",
+          "#21262A",
+          "#3E4347",
+          "#5D6267",
+          "#7E8388",
+          "#A0A6AB",
+          "#C4CAD0",
+          "#E9EFF5"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "#B7C0C9",
+        "tonalRamp": [
+          "#060C12",
+          "#1F262D",
+          "#3B434A",
+          "#5A626A",
+          "#7B838C",
+          "#9DA6AF",
+          "#C1CAD3",
+          "#E6F0F9"
+        ]
+      },
+      "surround": {
+        "role": "neutral",
+        "displayName": "Surround",
+        "canonical": "#E9EDF1",
+        "tonalRamp": [
+          "#090B0E",
+          "#222528",
+          "#3F4246",
+          "#5E6265",
+          "#7F8386",
+          "#A2A5A9",
+          "#C6CACD",
+          "#EBEFF3"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#121A23",
+        "tonalRamp": [
+          "#070C10",
+          "#20262C",
+          "#3C434B",
+          "#59626C",
+          "#79838F",
+          "#9DA6B1",
+          "#C1CAD4",
+          "#E8EFF8"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Ink Soft",
+        "canonical": "#3B4652",
+        "tonalRamp": [
+          "#070C11",
+          "#1F262D",
+          "#3A434D",
+          "#58626E",
+          "#788491",
+          "#9BA6B3",
+          "#C0CAD6",
+          "#E6F0FA"
+        ]
+      },
+      "ink-quiet": {
+        "role": "neutral",
+        "displayName": "Ink Quiet",
+        "canonical": "#62707D",
+        "tonalRamp": [
+          "#060C11",
+          "#1E262E",
+          "#39434D",
+          "#56636E",
+          "#768492",
+          "#9AA7B3",
+          "#BFCBD6",
+          "#E5F0FA"
+        ]
+      },
+      "signal": {
+        "role": "primary",
+        "displayName": "Signal Teal",
+        "canonical": "#0E93B4",
+        "tonalRamp": [
+          "#000F1E",
+          "#002C3F",
+          "#004B63",
+          "#006D89",
+          "#0990B1",
+          "#54B3D1",
+          "#86D7F2",
+          "#B6FBFF"
+        ]
+      },
+      "signal-ink": {
+        "role": "primary",
+        "displayName": "Deep Signal Teal",
+        "canonical": "#0A6C86",
+        "tonalRamp": [
+          "#000F1B",
+          "#002B3B",
+          "#004A5D",
+          "#1E6B82",
+          "#3B8EA9",
+          "#6AB0C9",
+          "#96D4EB",
+          "#C2F8FF"
+        ]
+      },
+      "signal-wash": {
+        "role": "primary",
+        "displayName": "Signal Wash",
+        "canonical": "#E3F3F8",
+        "tonalRamp": [
+          "#030D10",
+          "#1B272B",
+          "#374549",
+          "#566468",
+          "#77858A",
+          "#99A8AD",
+          "#BDCCD1",
+          "#E2F2F7"
+        ]
+      },
+      "signal-line": {
+        "role": "primary",
+        "displayName": "Signal Line",
+        "canonical": "#7CC6D9",
+        "tonalRamp": [
+          "#000F17",
+          "#002B36",
+          "#0B4A57",
+          "#286B7B",
+          "#448EA0",
+          "#70B0C1",
+          "#9BD4E3",
+          "#C7F8FF"
+        ]
+      },
+      "healthy": {
+        "role": "secondary",
+        "displayName": "Healthy Green",
+        "canonical": "#14956B",
+        "tonalRamp": [
+          "#001304",
+          "#003119",
+          "#005134",
+          "#007450",
+          "#1E996F",
+          "#5BBB93",
+          "#8BDDB9",
+          "#BAFFE0"
+        ]
+      },
+      "healthy-wash": {
+        "role": "secondary",
+        "displayName": "Healthy Wash",
+        "canonical": "#E2F4EC",
+        "tonalRamp": [
+          "#060D0A",
+          "#1E2824",
+          "#394540",
+          "#57655F",
+          "#778780",
+          "#9AA9A2",
+          "#BFCDC7",
+          "#E6F2EC"
+        ]
+      },
+      "refused": {
+        "role": "tertiary",
+        "displayName": "Refused Red",
+        "canonical": "#C43D1C",
+        "tonalRamp": [
+          "#2A0000",
+          "#510000",
+          "#7C1400",
+          "#A93214",
+          "#D75030",
+          "#F77C5F",
+          "#FFA68B",
+          "#FFD1B8"
+        ]
+      },
+      "refused-wash": {
+        "role": "tertiary",
+        "displayName": "Refused Wash",
+        "canonical": "#FBE9E4",
+        "tonalRamp": [
+          "#100908",
+          "#2C2320",
+          "#4A3F3C",
+          "#6B5E5A",
+          "#8E7E7A",
+          "#B0A19D",
+          "#D3C6C2",
+          "#F8EBE8"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Bookend slides only: title and live demo."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "One per slide, top-left at the 120px margin."
+      },
+      "tagline": {
+        "displayName": "Tagline",
+        "purpose": "Single line under a display title."
+      },
+      "lede": {
+        "displayName": "Lede",
+        "purpose": "Optional supporting sentence under a headline, max 44ch."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Tile and comparison-column headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Numbered callouts and tile text."
+      },
+      "node-label": {
+        "displayName": "Node label",
+        "purpose": "Title inside a diagram box."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Chart and diagram captions in Ink Quiet."
+      },
+      "zone-label": {
+        "displayName": "Zone label",
+        "purpose": "Uppercase name of a dashed trust zone, inside diagrams only."
+      },
+      "mono-label": {
+        "displayName": "Mono label",
+        "purpose": "Edge labels, chips, URLs: exact identifiers."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "One hero measured number per slide."
+      }
+    },
+    "shadows": [
+      {
+        "name": "stage-lift",
+        "value": "0 14px 36px -24px rgba(18,26,35,.3)",
+        "purpose": "The 1920x1080 stage over the surround."
+      },
+      {
+        "name": "window-lift",
+        "value": "0 18px 36px -24px rgba(18,26,35,.35), 0 2px 6px rgba(18,26,35,.06)",
+        "purpose": "Browser frames holding real software."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-land",
+        "value": "cubic-bezier(.16,1,.3,1)",
+        "purpose": "The single ease for reveals, fragments, rail fill and slide transitions."
+      },
+      {
+        "name": "rise",
+        "value": "0.8s, translateY(18px), 110ms stagger",
+        "purpose": "Slide-entry reveal."
+      },
+      {
+        "name": "fragment",
+        "value": "opacity 0.6s, transform 0.7s from 14px",
+        "purpose": "Step-by-step build within a slide."
+      },
+      {
+        "name": "edge-draw",
+        "value": "stroke-dashoffset 1s",
+        "purpose": "Diagram edges stroking in."
+      },
+      {
+        "name": "slide-cross",
+        "value": "0.5s out (-40px) / 0.6s in (+60px), mirrored backwards",
+        "purpose": "View transition between slides."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stage",
+        "value": "1920x1080 fixed, scaled to fit"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Diagram Node",
+      "kind": "custom",
+      "refersTo": "node",
+      "description": "Default, ours and highlighted architecture boxes; the building block of every diagram slide.",
+      "html": "<svg class=\"ds-nodes\" viewBox=\"0 0 760 120\" width=\"760\" height=\"120\"><g class=\"ds-node\"><rect x=\"2\" y=\"12\" width=\"230\" height=\"96\" rx=\"8\"/><text class=\"t\" x=\"117\" y=\"56\" text-anchor=\"middle\">Browser</text><text class=\"s\" x=\"117\" y=\"84\" text-anchor=\"middle\">console + desktop</text></g><g class=\"ds-node ours\"><rect x=\"264\" y=\"12\" width=\"230\" height=\"96\" rx=\"8\"/><text class=\"t\" x=\"379\" y=\"56\" text-anchor=\"middle\">Orchestrator</text><text class=\"s\" x=\"379\" y=\"84\" text-anchor=\"middle\">sessions · events</text></g><g class=\"ds-node hl\"><rect x=\"526\" y=\"12\" width=\"230\" height=\"96\" rx=\"8\"/><text class=\"t\" x=\"641\" y=\"56\" text-anchor=\"middle\">Proxy</text><text class=\"s\" x=\"641\" y=\"84\" text-anchor=\"middle\">Traefik</text></g></svg>",
+      "css": ".ds-node rect{fill:#FFFFFF;stroke:#B7C0C9;stroke-width:1.5;transition:fill .5s,stroke .5s,stroke-width .5s}.ds-node.ours rect{fill:#E3F3F8;stroke:#7CC6D9}.ds-node.hl rect,.ds-node:hover rect{fill:#E3F3F8;stroke:#0E93B4;stroke-width:3}.ds-node .t{font:600 25px Archivo,system-ui,sans-serif;fill:#121A23;letter-spacing:-.01em}.ds-node .s{font:500 19px Archivo,system-ui,sans-serif;fill:#62707D}"
+    },
+    {
+      "name": "Travelling Packet",
+      "kind": "custom",
+      "refersTo": "packet-label",
+      "description": "The single data packet that moves along an edge, with an optional mono label tag; signature of the deck.",
+      "html": "<svg viewBox=\"0 0 520 90\" width=\"520\" height=\"90\"><path d=\"M10 60 L510 60\" fill=\"none\" stroke=\"#0E93B4\" stroke-width=\"2\"/><text x=\"260\" y=\"40\" text-anchor=\"middle\" style=\"font:500 19px 'JetBrains Mono',monospace;fill:#0A6C86;paint-order:stroke;stroke:#fff;stroke-width:9px\">POST /v1/sessions</text><g class=\"ds-pkt\"><circle cx=\"0\" cy=\"60\" r=\"11\"/></g></svg>",
+      "css": ".ds-pkt{animation:ds-move 2.4s cubic-bezier(.16,1,.3,1) infinite}.ds-pkt circle{fill:#0E93B4;stroke:#fff;stroke-width:3}@keyframes ds-move{from{transform:translateX(10px)}to{transform:translateX(500px)}}@media (prefers-reduced-motion:reduce){.ds-pkt{animation:none;transform:translateX(260px)}}"
+    },
+    {
+      "name": "Status Pills",
+      "kind": "chip",
+      "refersTo": "pill",
+      "description": "Footer takeaway pills: neutral, signal, healthy and refused.",
+      "html": "<div class=\"ds-pills\"><span class=\"ds-pill\">One REST contract</span><span class=\"ds-pill ac\">Server: no accounts, no UI</span><span class=\"ds-pill ok\">Stateless</span><span class=\"ds-pill no\">Reused link → rejected</span></div>",
+      "css": ".ds-pills{display:flex;gap:16px;flex-wrap:wrap}.ds-pill{font-family:Archivo,system-ui,sans-serif;display:inline-flex;align-items:center;padding:10px 18px;border-radius:999px;background:#F3F5F7;color:#3B4652;font-size:22px;transition:filter .2s}.ds-pill:hover{filter:brightness(.97)}.ds-pill.ac{background:#E3F3F8;color:#0A6C86}.ds-pill.ok{background:#E2F4EC;color:#14956B}.ds-pill.no{background:#FBE9E4;color:#C43D1C}"
+    },
+    {
+      "name": "Mono Chips",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Small mono chips for topics and resources; in uses the signal pair, out the healthy pair.",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-chip\">cpus: 4</span><span class=\"ds-chip in\">/go2/cmd_vel</span><span class=\"ds-chip out\">/go2/odom</span></div>",
+      "css": ".ds-chips{display:flex;gap:8px}.ds-chip{font-family:'JetBrains Mono',ui-monospace,monospace;font-weight:500;font-size:16px;padding:5px 10px;border-radius:6px;background:#F3F5F7;color:#3B4652}.ds-chip.in{background:#E3F3F8;color:#0A6C86}.ds-chip.out{background:#E2F4EC;color:#14956B}"
+    },
+    {
+      "name": "Tile",
+      "kind": "card",
+      "refersTo": "tile",
+      "description": "Flat bordered tile for environments and spaces in a grid.",
+      "html": "<div class=\"ds-tile\" tabindex=\"0\"><h3>Land use</h3><p>ResNet-18 on EuroSAT<span>27,000 Sentinel-2 tiles</span></p></div>",
+      "css": ".ds-tile{font-family:Archivo,system-ui,sans-serif;width:380px;border:1.5px solid #D3D9DF;border-radius:14px;padding:24px 26px;background:#FFFFFF;transition:border-color .3s}.ds-tile:hover,.ds-tile:focus-visible{border-color:#7CC6D9;outline:none}.ds-tile h3{font-size:30px;font-weight:700;color:#121A23;letter-spacing:-.015em;margin:0 0 10px}.ds-tile p{margin:0;font-size:25px;line-height:1.35;font-weight:500;color:#3B4652}.ds-tile p span{display:block;font-size:20px;font-weight:400;color:#62707D;margin-top:4px}"
+    },
+    {
+      "name": "Layer Stack",
+      "kind": "custom",
+      "refersTo": "layer",
+      "description": "An image drawn as stacked layers, bottom-up: base, plain, accent and hardening rows.",
+      "html": "<div class=\"ds-stack\"><div class=\"ds-layer acc\">~/workspace<small>the only thing that persists</small></div><div class=\"ds-layer sec\">No root, no capabilities<small>hardening</small></div><div class=\"ds-layer\">ROS 2 Jazzy · Gazebo Harmonic<small>apt, pinned base</small></div><div class=\"ds-layer base\">Ubuntu 24.04 + NVIDIA desktop<small>Selkies · WebRTC</small></div></div>",
+      "css": ".ds-stack{display:flex;flex-direction:column;gap:10px;width:760px}.ds-layer{font-family:Archivo,system-ui,sans-serif;height:84px;border-radius:10px;border:1.5px solid #B7C0C9;background:#FFFFFF;display:flex;align-items:center;justify-content:space-between;padding:0 28px;font-size:27px;font-weight:600;color:#121A23}.ds-layer small{font-size:19px;font-weight:400;color:#62707D}.ds-layer.base{background:#F3F5F7}.ds-layer.acc{background:#E3F3F8;border-color:#7CC6D9}.ds-layer.sec{background:#121A23;color:#fff;border-color:#121A23}.ds-layer.sec small{color:#B9C3CC}"
+    },
+    {
+      "name": "Browser Frame",
+      "kind": "custom",
+      "refersTo": "browser-frame",
+      "description": "The window that holds real console screenshots; the only floating element besides the stage.",
+      "html": "<div class=\"ds-browser\"><div class=\"bar\"><i></i><i></i><i></i><div class=\"url\">https://sim-server<span class=\"caret\"></span></div></div><div class=\"view\"></div></div>",
+      "css": ".ds-browser{width:640px;height:360px;background:#FFFFFF;border:1.5px solid #B7C0C9;border-radius:14px;overflow:hidden;box-shadow:0 18px 36px -24px rgba(18,26,35,.35),0 2px 6px rgba(18,26,35,.06)}.ds-browser .bar{height:52px;display:flex;align-items:center;gap:10px;padding:0 18px;background:#F3F5F7;border-bottom:1.5px solid #D3D9DF}.ds-browser .bar i{width:13px;height:13px;border-radius:50%;background:#B7C0C9;display:block}.ds-browser .url{margin-left:18px;flex:1;height:32px;border-radius:8px;background:#FFFFFF;border:1.5px solid #D3D9DF;display:flex;align-items:center;padding:0 14px;font-family:'JetBrains Mono',ui-monospace,monospace;font-weight:500;font-size:17px;color:#3B4652}.ds-browser .caret{display:inline-block;width:2px;height:20px;background:#0E93B4;margin-left:2px;animation:ds-blink 1s steps(1) infinite}@keyframes ds-blink{50%{opacity:0}}"
+    },
+    {
+      "name": "Numbered Callout",
+      "kind": "custom",
+      "refersTo": "node",
+      "description": "Teal-ringed step number beside body text, stacked in the left column next to a visual.",
+      "html": "<div class=\"ds-co\"><div class=\"dot\">2</div><div>See what it will <b>reserve</b>: CPU, RAM, GPU memory.</div></div>",
+      "css": ".ds-co{font-family:Archivo,system-ui,sans-serif;display:grid;grid-template-columns:44px 1fr;gap:16px;align-items:start;font-size:27px;line-height:1.35;color:#3B4652;width:560px}.ds-co .dot{width:44px;height:44px;border-radius:50%;border:2px solid #0E93B4;display:grid;place-items:center;color:#0A6C86;font-weight:700;font-size:20px}.ds-co b{color:#121A23;font-weight:600}"
+    },
+    {
+      "name": "Speaker Rail",
+      "kind": "nav",
+      "refersTo": "rail-step",
+      "description": "Six-stage progress rail along the bottom edge; teal fill grows with slide position.",
+      "html": "<nav class=\"ds-rail\"><div class=\"st done\" style=\"--p:100%\"><b>Log in</b><span>Miquel</span></div><div class=\"st now\" style=\"--p:40%\"><b>Console</b><span>Lucía</span></div><div class=\"st\"><b>Session</b><span>Guillem</span></div></nav>",
+      "css": ".ds-rail{font-family:Archivo,system-ui,sans-serif;display:flex;gap:8px;height:78px;width:760px}.ds-rail .st{flex:1;position:relative;display:flex;flex-direction:column;justify-content:center;gap:2px;padding-top:6px;color:#62707D;transition:color .5s}.ds-rail .st::before{content:'';position:absolute;left:0;right:0;top:0;height:3px;background:#E8ECF0}.ds-rail .st::after{content:'';position:absolute;left:0;top:0;height:3px;width:var(--p,0%);background:#0E93B4;transition:width .7s cubic-bezier(.16,1,.3,1)}.ds-rail .st b{font-size:19px;font-weight:600}.ds-rail .st span{font-size:15px}.ds-rail .st.now{color:#121A23}.ds-rail .st.done{color:#3B4652}.ds-rail .st:hover{color:#121A23}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Same Drawing, A Little Further",
+    "overview": "The deck is one architecture diagram that keeps growing. Every slide sits on the same white 1920x1080 stage, with the same 120px side margins, the same headline position, and a speaker rail along the bottom edge. Change comes from drawing a little more of the system, never from a new layout or a new mood. The look is the standard clean deck, played straight: white ground, near-black ink, one teal-blue signal, thin grey boxes, and type that does the hierarchy alone.\n\nDensity is low and projector-first. A slide carries one headline, at most one supporting line, and one visual (a diagram, a browser frame, a layer stack or a tile grid). Diagrams draw themselves in fragments: edges stroke in, nodes fade up, and a single round packet travels the real path of the data. Measured numbers and identifiers are set in JetBrains Mono, so anything mono on screen reads as \"this is real and exact\".\n\nColour carries meaning, not decoration. Grey is infrastructure that exists. The teal-blue wash marks the parts the team built, and the solid teal marks what is moving or happening now. Green means a check passed. Red-orange means refused or blocked.",
+    "keyCharacteristics": [
+      "One white 1920x1080 stage, scaled to fit, sitting on a pale grey surround.",
+      "Archivo for everything; JetBrains Mono only for code, ids, protocol labels and measured numbers.",
+      "Thin 1.5px grey boxes with gently rounded corners (8px) for diagram nodes.",
+      "One accent hue (teal-blue) with a strict meaning; green and red-orange only as status.",
+      "Fragment-by-fragment reveal with one soft-landing ease; nothing bounces.",
+      "A six-stage speaker rail always present at the bottom, filling in teal as the talk advances."
+    ],
+    "rules": [
+      {
+        "name": "The Signal Means Now Rule",
+        "body": "Solid teal is spent only on what is moving, selected or in progress at this moment. The teal wash marks what the team built. Neither is used as decoration or as a background tint for a whole slide.",
+        "section": "colors"
+      },
+      {
+        "name": "The Status Is Not Branding Rule",
+        "body": "Green appears only where a check passed or a result was reached; red-orange only where something is refused or blocked. Never use either to add variety.",
+        "section": "colors"
+      },
+      {
+        "name": "The Mono Is Evidence Rule",
+        "body": "If it is a measured number, a path, an id, an HTTP verb or a config key, it is mono. If it is a sentence, it is Archivo. Never set prose in mono for flavour.",
+        "section": "typography"
+      },
+      {
+        "name": "The Only Windows Float Rule",
+        "body": "A shadow means \"this is a window onto real software\". Diagram boxes, tiles and cards stay flat.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep every slide on the same stage: headline at top-left, 120px side margins, rail at the bottom.",
+      "**Do** draw the next slide as the previous diagram extended, reusing node positions and names.",
+      "**Do** spend solid Signal Teal only on what is moving or selected now, and Signal Wash only on the parts the team built.",
+      "**Do** set every measured number, id, path and protocol label in JetBrains Mono.",
+      "**Do** keep diagram boxes at a 1.5px stroke and 8px corners, flat, with centred labels.",
+      "**Do** reveal by fragments with the single soft-landing ease, and honour reduced motion."
+    ],
+    "donts": [
+      "**Don't** use green or red-orange for anything except a passed check or a refusal.",
+      "**Don't** add shadows to diagram nodes, tiles, layers or pills; only browser frames and the stage float.",
+      "**Don't** add a second accent hue to the system; the indigo gradient on the login button and the desktop app icon belongs to the console rendition, not to the deck.",
+      "**Don't** place content below y = 920 or inside the 120px side margins; the rail and the margins are reserved.",
+      "**Don't** set prose in mono or numbers in Archivo when they are measured values."
+    ]
+  }
+}

@@ -6,3 +6,7 @@
 *.db-wal
 *Zone.Identifier
 __pycache__/
+
+# Impeccable working files (review captures, hook cache)
+.impeccable/review/
+.impeccable/hook.cache.json
