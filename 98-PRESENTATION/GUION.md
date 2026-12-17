@@ -200,4 +200,4 @@ Rough timing: about 1 minute per slide, so 20–25 minutes before the demo.
 > **[→]** And one request crosses all of it, from Ana's click to her desktop.
 
 ### 24 · Live demo
-> Enough slides. Let's do it live, at gpu-poc.guillemfustier.com: log in, launch, and drive a robot from a laptop.
+> Enough slides. Let's do it live, at simcloud.guillemfustier.com: log in, launch, and drive a robot from a laptop.
