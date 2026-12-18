@@ -162,16 +162,34 @@ Rough timing: about 1 minute per slide, so 20–25 minutes before the demo.
 > **[→]** Containers come and go, but each person's work stays in their own ~/workspace.
 
 ### 20 · From driving a robot to training one
-> Once you can drive a robot, the next step is training one. We added distributed training jobs: a Unitree G1 arm in MuJoCo learns with PPO.
-> Several actors simulate and upload their experience to an S3 store. The learner trains on it and publishes a new policy, and every actor picks it up. They only talk through the store.
-> **[→]** Four more actors join. Actors can join or leave at any time; you scale from the console.
-> **[→]** And with a checkpoint per iteration, a job can be paused, freeing its CPUs, and resumed from the same point.
+*(When it opens you see 4 actors, the S3 store and the learner, with the dots moving.)*
+
+> So far we have driven robots by hand. The next step is to let the robot **learn by itself**. That is reinforcement learning: the robot tries a movement, gets a reward if it gets closer to the goal, and slowly learns what works.
+>
+> Our example is the arm of a Unitree G1 humanoid, in MuJoCo, learning to touch a random point in space. The problem is that it needs **millions of tries**, and simulating them is the slow part.
+>
+> So we split the work into a **distributed training job**, with two roles.
+> On the left, the **actors**. Each actor is a container running its own copy of the simulation. It tries movements with the current policy and uploads what happened (the states, the actions and the rewards). That is the blue flow.
+> On the right, the **learner**: one container that reads that experience, trains the neural network with PPO, and publishes a **new version of the policy**, the green flow. Every actor downloads it and keeps trying with the improved version.
+>
+> In the middle there is an **S3 store**. S3 is the standard API for object storage in the cloud: you put and get files in buckets over HTTP. Amazon created it, and today many products speak it. We run **RustFS**, an open-source S3 server, in a container on our own server. Because it is standard S3, we could switch to Amazon S3 just by changing the address and the keys.
+>
+> And this is the important design decision: **actors and learner never talk to each other**. They only read and write files in that store. They are decoupled.
+
+> **[→]** And that decoupling gives us elasticity. Here four more actors join while it is training, and nothing has to be restarted. Actors can come and go at any time, and you choose how many from the console.
+
+> **[→]** It also makes the job **preemptible**. After every iteration the learner saves a checkpoint in the store. If you pause the job, its CPUs are freed for other users; when you resume it, it continues from exactly the same point. This is the same idea as the spot instances of the big clouds.
 
 ### 21 · A G1 learns to reach, in minutes
-> **[→]** More actors simulate faster: from about 3,100 steps per second with one actor to more than 10,000 with eight.
-> **[→]** But it does not grow linearly, because the network update does not shrink. That is Amdahl's law.
-> **[→]** This is the real learning curve with 8 actors…
-> **[→]** …and after 3.5 million steps, about 7 minutes, it reaches 90% success on 100 new targets. Now Matteo shows that the same platform works for a different field.
+> **[→]** Does it pay off to add actors? Yes: with one actor we simulate about 3,100 steps per second, and with eight, more than 10,000.
+
+> **[→]** But look: eight actors are not eight times faster, only about three. The simulation is shared among the actors, but the network update is done by one learner, and that part does not shrink when we add actors. That fixed part limits the total speed-up. That is **Amdahl's law**, which we saw in the course.
+
+> **[→]** This is the real learning curve, with eight actors. At the beginning the arm moves almost at random and the success is zero. Then it starts to understand the task and the curve goes up quickly.
+
+> **[→]** After 3.5 million steps, about seven minutes, we test the final policy on 100 targets it has never seen, and it reaches **90% success**. And when the job ends, the console shows a video of the robot and lets you download the trained model.
+>
+> So the same platform that gives you a desktop on day one can also train your robot. Now Matteo shows that it works for a very different field too.
 
 ---
 
