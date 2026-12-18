@@ -422,7 +422,25 @@ the public key.</pre></div>
   <svg class="full" data-build="zenoh"></svg>
 </section>
 
-<!-- ============ 15 · DAY ONE ============ -->
+<!-- ============ 15 · MONITORING ============ -->
+<section class="slide" data-stage="3">
+  <h2 class="rv" style="--d:1">We watch what it consumes</h2>
+  <p class="lede rv" style="--d:2;max-width:560px">Grafana, for us, not for the users: Prometheus collects from the orchestrator, every container and the machine.</p>
+  <div class="navlist rv" style="--d:2;top:430px" id="nav15">
+    <div data-k="0"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/></svg><span>Server<small>GPU, RAM, CPU, disk and network; free slots</small></span></div>
+    <div data-k="1"><svg viewBox="0 0 24 24"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg><span>Sessions<small>CPU, RAM, GPU memory and network of each one</small></span></div>
+    <div data-k="2"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg><span>Users<small>Minutes used per user and per environment</small></span></div>
+  </div>
+  <div class="browser pager rv" style="--d:2;top:250px;height:572px" id="pager15">
+    <div class="bar"><i></i><i></i><i></i><div class="url">https://simcloud.guillemfustier.com/grafana/</div></div>
+    <div class="shot" data-k="0"><img src="@@IMG:grafana-server@@" alt="Grafana: server"></div>
+    <div class="shot" data-k="1"><img src="@@IMG:grafana-sessions@@" alt="Grafana: sessions"></div>
+    <div class="shot" data-k="2"><img src="@@IMG:grafana-users@@" alt="Grafana: users"></div>
+  </div>
+  <i data-f="1"></i><i data-f="2"></i>
+</section>
+
+<!-- ============ 16 · DAY ONE ============ -->
 <section class="slide" data-stage="4">
   <h2 class="rv" style="--d:1">Day one at a robotics company</h2>
   <div class="cmp">
@@ -449,7 +467,7 @@ the public key.</pre></div>
   </div>
 </section>
 
-<!-- ============ 16 · TOOLBOX ============ -->
+<!-- ============ 17 · TOOLBOX ============ -->
 <section class="slide" data-stage="4">
   <h2 class="rv" style="--d:1">Already installed</h2>
   <p class="lede rv" style="--d:2;max-width:560px">The robotics layers of <code>sim-desktop</code>, ready on the first launch.</p>
@@ -465,7 +483,7 @@ the public key.</pre></div>
   <div class="foot" data-f="6"><span class="pill ac">Nothing to install, nothing to configure</span></div>
 </section>
 
-<!-- ============ 17 · WORLDS ============ -->
+<!-- ============ 18 · WORLDS ============ -->
 <section class="slide" data-stage="4">
   <h2 class="rv" style="--d:1">Worlds ready to drive</h2>
   <div class="grid" style="left:120px;top:290px;width:960px;grid-template-columns:1fr 1fr">
@@ -490,25 +508,25 @@ the public key.</pre></div>
   </div>
 </section>
 
-<!-- ============ 18 · SAME FOR EVERYONE ============ -->
+<!-- ============ 19 · SAME FOR EVERYONE ============ -->
 <section class="slide" data-stage="4">
   <h2 class="rv" style="--d:1">One image, the whole team</h2>
   <svg class="full" data-build="sameAll"></svg>
 </section>
 
-<!-- ============ 19 · TRAINING MECHANISM ============ -->
+<!-- ============ 20 · TRAINING MECHANISM ============ -->
 <section class="slide" data-stage="4">
   <h2 class="rv" style="--d:1">From driving a robot to training one</h2>
   <svg class="full" data-build="train"></svg>
 </section>
 
-<!-- ============ 20 · TRAINING RESULTS ============ -->
+<!-- ============ 21 · TRAINING RESULTS ============ -->
 <section class="slide" data-stage="4">
   <h2 class="rv" style="--d:1">A G1 learns to reach, in minutes</h2>
   <svg class="full" data-build="trainRes"></svg>
 </section>
 
-<!-- ============ 21 · GEO IMAGE ============ -->
+<!-- ============ 22 · GEO IMAGE ============ -->
 <section class="slide" data-stage="5">
   <h2 class="rv" style="--d:1">Same desktop, other science</h2>
   <p class="lede rv" style="--d:2;max-width:560px"><code>geo-desktop</code>: satellite images instead of robots.</p>
@@ -525,7 +543,7 @@ the public key.</pre></div>
   </div>
 </section>
 
-<!-- ============ 22 · GEO SPACES ============ -->
+<!-- ============ 23 · GEO SPACES ============ -->
 <section class="slide" data-stage="5">
   <h2 class="rv" style="--d:1">Four spaces, data inside</h2>
   <div class="grid" style="left:120px;top:290px;width:1680px;grid-template-columns:repeat(4,1fr)">
@@ -537,13 +555,13 @@ the public key.</pre></div>
   <svg class="full" data-build="geoIdle"></svg>
 </section>
 
-<!-- ============ 23 · RECAP ============ -->
+<!-- ============ 24 · RECAP ============ -->
 <section class="slide" data-stage="6">
   <h2 class="rv" style="--d:1">The whole path</h2>
   <svg class="full" data-build="recap"></svg>
 </section>
 
-<!-- ============ 24 · DEMO ============ -->
+<!-- ============ 25 · DEMO ============ -->
 <section class="slide end" data-stage="6">
   <h1 class="rv" style="--d:1;margin-top:220px">Live demo</h1>
   <p class="tagline rv" style="--d:2;max-width:18ch">Log in, launch, drive a robot from a laptop.</p>
@@ -1036,6 +1054,10 @@ hooks[idx('#nav6')] = (s, sl) => {
   sl.querySelectorAll('#nav6 [data-k]').forEach(e => e.classList.toggle('on', +e.dataset.k === s));
   sl.querySelectorAll('#pager6 .shot').forEach(e => e.classList.toggle('show', +e.dataset.k === s));
   const c = sl.querySelector('#pager6 .curve'); if (c) c.classList.toggle('on', s === 4);
+};
+hooks[idx('#nav15')] = (s, sl) => {
+  sl.querySelectorAll('#nav15 [data-k]').forEach(e => e.classList.toggle('on', +e.dataset.k === s));
+  sl.querySelectorAll('#pager15 .shot').forEach(e => e.classList.toggle('show', +e.dataset.k === s));
 };
 hooks[idx('#todo')] = (s, sl) => {
   const items = [...sl.querySelectorAll('#todo div')];

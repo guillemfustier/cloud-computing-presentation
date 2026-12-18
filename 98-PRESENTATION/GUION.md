@@ -122,17 +122,24 @@ Rough timing: about 1 minute per slide, so 20–25 minutes before the demo.
 > And this is the part I like most. Ana can run ROS 2 nodes on her own laptop and connect them to the robot in the cloud.
 > Her laptop connects through the proxy, at port 41000 plus her session number, to her session's Zenoh router. She sends /go2/cmd_vel, and the odometry and laser scan come back.
 > **[→]** But the session cannot go out. The egress firewall blocks every connection it tries to start, to the Internet or to our network.
-> **[→]** And other users have their own router and password, so nobody reads someone else's topics. Now Jorge explains what Ana gets inside.
+> **[→]** And other users have their own router and password, so nobody reads someone else's topics.
+
+### 15 · We watch what it consumes
+> One last thing on my side: how we, the administrators, see what the platform consumes. This is Grafana. Users never see it; it is for us.
+> Prometheus collects metrics from three places: the orchestrator, every container and the machine itself.
+> The first view is the server: sessions running, free slots, GPU memory, RAM, CPU, disk, temperature and network.
+> **[→]** The second is per session: what each one uses in CPU, RAM, GPU memory and network. Here you see five sessions of a training job running at the same time.
+> **[→]** And the third is per user: the minutes each person and each environment have used. This is the "measured service" of the NIST definition. Now Jorge explains what Ana gets inside.
 
 ---
 
 ## Jorge: the robotics environment
 
-### 15 · Day one at a robotics company
+### 16 · Day one at a robotics company
 > Think of a new engineer at a robotics company. On a laptop, the first days look like this. *(The checklist fills itself.)* Install Ubuntu, match the NVIDIA driver, ROS 2, Gazebo, MoveIt, Nav2, compile Stonefish, configure the middleware… and at the end, "it works on my machine", but not on your colleague's.
 > **[→]** With SimCloud: log in, launch, work. In 15 seconds, with the same versions as the rest of the team.
 
-### 16 · Already installed
+### 17 · Already installed
 > These are the robotics layers that come with sim-desktop, on top of the base Guillem showed.
 > **[→]** To simulate: Gazebo Harmonic and Stonefish.
 > **[→]** To see: RViz 2, PlotJuggler and rqt.
@@ -141,12 +148,12 @@ Rough timing: about 1 minute per slide, so 20–25 minutes before the demo.
 > **[→]** To control: ros2_control.
 > **[→]** And to connect: Zenoh. Nothing to install and nothing to configure.
 
-### 17 · Worlds ready to drive
+### 18 · Worlds ready to drive
 > And not just tools: worlds ready to drive. From Gazebo shapes for a first look, to a wheeled robot, sensors, the Unitree Go2 and G1, and the BlueROV2 in a mussel farm in Stonefish.
 > **[→]** Each world is described in a YAML file: its resources, its ROS topics, its image.
 > **[→]** So adding a new world is one YAML file. No code.
 
-### 18 · One image, the whole team
+### 19 · One image, the whole team
 > The key idea: one pinned image for everyone.
 > **[→]** The new hire on day one…
 > **[→]** …an intern with a laptop without a GPU…
@@ -154,13 +161,13 @@ Rough timing: about 1 minute per slide, so 20–25 minutes before the demo.
 > **[→]** …or the teacher, in the same lab.
 > **[→]** Containers come and go, but each person's work stays in their own ~/workspace.
 
-### 19 · From driving a robot to training one
+### 20 · From driving a robot to training one
 > Once you can drive a robot, the next step is training one. We added distributed training jobs: a Unitree G1 arm in MuJoCo learns with PPO.
 > Several actors simulate and upload their experience to an S3 store. The learner trains on it and publishes a new policy, and every actor picks it up. They only talk through the store.
 > **[→]** Four more actors join. Actors can join or leave at any time; you scale from the console.
 > **[→]** And with a checkpoint per iteration, a job can be paused, freeing its CPUs, and resumed from the same point.
 
-### 20 · A G1 learns to reach, in minutes
+### 21 · A G1 learns to reach, in minutes
 > **[→]** More actors simulate faster: from about 3,100 steps per second with one actor to more than 10,000 with eight.
 > **[→]** But it does not grow linearly, because the network update does not shrink. That is Amdahl's law.
 > **[→]** This is the real learning curve with 8 actors…
@@ -170,7 +177,7 @@ Rough timing: about 1 minute per slide, so 20–25 minutes before the demo.
 
 ## Matteo: geoinformatics
 
-### 21 · Same desktop, other science
+### 22 · Same desktop, other science
 > The same desktop works for other science. geo-desktop uses satellite images instead of robots.
 > On the same Selkies base:
 > **[→]** PyTorch with CUDA,
@@ -178,7 +185,7 @@ Rough timing: about 1 minute per slide, so 20–25 minutes before the demo.
 > **[→]** QGIS and rasterio,
 > **[→]** and JupyterLab, which opens the notebook as soon as the session starts.
 
-### 22 · Four spaces, data inside
+### 23 · Four spaces, data inside
 > There are four ready spaces: land use classification with a ResNet on 27,000 EuroSAT tiles, object detection in aerial images with YOLO11, temperature forecasting with an LSTM, and a workbench for your own data.
 > **[→]** One detail: training on the GPU counts as use. If the notebook is training…
 > **[→]** …and you close the tab, the session is not stopped as idle. It is kept until its maximum duration.
@@ -188,7 +195,7 @@ Rough timing: about 1 minute per slide, so 20–25 minutes before the demo.
 
 ## All: closing
 
-### 23 · The whole path
+### 24 · The whole path
 *(Each speaker can say their own line.)*
 
 > This is everything we have seen, as one picture.
@@ -199,5 +206,5 @@ Rough timing: about 1 minute per slide, so 20–25 minutes before the demo.
 > **[→]** Matteo: the geoinformatics sessions.
 > **[→]** And one request crosses all of it, from Ana's click to her desktop.
 
-### 24 · Live demo
+### 25 · Live demo
 > Enough slides. Let's do it live, at simcloud.guillemfustier.com: log in, launch, and drive a robot from a laptop.

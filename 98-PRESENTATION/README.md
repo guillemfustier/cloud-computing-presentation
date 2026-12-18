@@ -31,10 +31,10 @@ Navigation: → / space / click to advance (each slide builds in steps), ← to 
 |---|---|
 | Miquel | 1–5 · opening, log in, where the password goes, JWT, each user sees only their own |
 | Lucía | 6–8 · the console, how it connects, launching an environment |
-| Guillem | 9–14 · launch sequence, admission, session image, desktop link, video, Zenoh |
-| Jorge | 15–20 · day one, preinstalled stacks, worlds, same image for everyone, training |
-| Matteo | 21–22 · geo-desktop and its four spaces |
-| All | 23–24 · the whole path and the live demo |
+| Guillem | 9–15 · launch sequence, admission, session image, desktop link, video, Zenoh, monitoring (Grafana) |
+| Jorge | 16–21 · day one, preinstalled stacks, worlds, same image for everyone, training |
+| Matteo | 22–23 · geo-desktop and its four spaces |
+| All | 24–25 · the whole path and the live demo |
 
-Only `simcloud/template.html` is edited; regenerate with `python3 simcloud/build.py`. The screenshots in `simcloud/img/` come from the report, and the learning curve is read from `92-CLOUD-CONSOLE/src/demo.js`.
+Only `simcloud/template.html` is edited; regenerate with `python3 simcloud/build.py`. The screenshots in `simcloud/img/` come from the report (the `grafana-*` ones from the real server), and the learning curve is read from `92-CLOUD-CONSOLE/src/demo.js`.
 - `GUION.md`: speaker script, slide by slide, with the arrow presses.
